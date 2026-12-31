@@ -68,6 +68,18 @@ The audio can be in any format the system can decode, such as WAV, M4A and MP3.
 | `transcribe(source, { language })` | Returns `{ text, words }` |
 | `unload()` | Frees the memory used by the loaded model |
 
+## Performance
+
+Measured on a Micromax E7533, a budget phone with Android 11 and 4 GB of RAM, using the English model:
+
+| Audio | Time to transcribe |
+| --- | --- |
+| 11 seconds, WAV | 2.6 s (3.7 s the first time, while the model loads) |
+| 1 minute, M4A | 17 s |
+| 1 hour, M4A | 14.5 min |
+
+The app used about 150 MB of memory while transcribing, however long the recording.
+
 ## Good to know
 
 - You choose one language per transcription. It isn't detected automatically, and speech that mixes languages may be

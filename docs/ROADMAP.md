@@ -13,9 +13,9 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [x] Published on npm
 - [x] Installed from npm into a new React Native app (0.89, emulator)
 - [x] Installed from npm into an Expo app with `expo prebuild` (SDK 58, emulator)
-- [ ] Tested on a real phone, with speed and memory use recorded in the README
+- [x] Tested on a real phone (Micromax E7533, Android 11), with speed and memory use recorded in the README
 - [x] Tested on an emulator with M4A (44.1 kHz stereo), MP3 (48 kHz), OGG Opus (48 kHz stereo) and WAV (8 kHz)
-- [ ] Tested with a recording of an hour or more
+- [x] Tested with an hour-long recording on the same phone
 
 ## Phase 2: iPhone, audio files (0.2.x)
 
@@ -24,7 +24,7 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [x] Same API and same results as on Android, checked on a simulator with WAV, M4A, MP3 and OGG Opus
 - [x] Installed with CocoaPods into a new React Native app (0.89, simulator)
 - [x] Example app builds for real iPhones
-- [ ] iOS build passes in CI
+- [x] iOS build passes in CI
 - [ ] Published on npm
 - [ ] Installed into an Expo app on iOS
 - [ ] Tested on a real iPhone, with speed and memory use recorded in the README
