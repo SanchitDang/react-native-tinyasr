@@ -120,6 +120,19 @@ describe('transcribe', () => {
     });
   });
 
+  it('keeps terms apart, so they are not taken for one phrase', async () => {
+    native.transcribe.mockResolvedValue('[]');
+    await transcribe('/a.wav', { language: 'en' });
+    await transcribe('/a.wav', {
+      language: 'en',
+      terms: ['Jose Ramirez', 'Figma'],
+    });
+    expect(native.transcribe.mock.calls.map((call) => call[2])).toEqual([
+      '',
+      'Jose Ramirez . Figma',
+    ]);
+  });
+
   it('returns an empty transcript for silence', async () => {
     native.transcribe.mockResolvedValue('[]');
     expect(await transcribe('/a.wav', { language: 'en' })).toEqual({
@@ -203,8 +216,9 @@ describe('listening', () => {
   });
 
   it('allows one session at a time, and a new one after stopping', async () => {
-    const options = { language: 'en', onUpdate: () => {} };
+    const options = { language: 'en', terms: ['Figma'], onUpdate: () => {} };
     await startListening(options);
+    expect(native.startListening.mock.calls[0]?.[1]).toBe('Figma');
     await expect(startListening(options)).rejects.toThrow('already listening');
     await stopListening();
     await startListening(options);

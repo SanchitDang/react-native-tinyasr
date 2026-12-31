@@ -86,6 +86,7 @@ static NSString *notDownloaded(NSString *language)
 
 - (void)transcribe:(NSString *)source
           language:(NSString *)language
+             terms:(NSString *)terms
          modelName:(NSString *)modelName
        modelSha256:(NSString *)modelSha256
            vadName:(NSString *)vadName
@@ -106,6 +107,7 @@ static NSString *notDownloaded(NSString *language)
                                           model:[self->_store pathForFile:modelName sha256:modelSha256]
                                             vad:[self->_store pathForFile:vadName sha256:vadSha256]
                                        language:language
+                                          terms:terms
                                           error:&error];
     if (words != nil) {
       resolve(words);
@@ -116,6 +118,7 @@ static NSString *notDownloaded(NSString *language)
 }
 
 - (void)startListening:(NSString *)language
+                 terms:(NSString *)terms
              modelName:(NSString *)modelName
            modelSha256:(NSString *)modelSha256
                vadName:(NSString *)vadName
@@ -144,6 +147,7 @@ static NSString *notDownloaded(NSString *language)
                       model:[self->_store pathForFile:modelName sha256:modelSha256]
                         vad:[self->_store pathForFile:vadName sha256:vadSha256]
                    language:language
+                      terms:terms
                   onStarted:^{
                     started = YES;
                     resolve(nil);

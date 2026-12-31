@@ -68,6 +68,14 @@ Swift would add a layer without a benefit.
 **On iOS, TinyASR is a dynamic framework.** Rust's static library is about 30 MB per architecture. Linking it into a
 framework that exports only `tinyasr_*` keeps about 1 MB.
 
+**Terms are passed as a TinyASR "title".** The C API takes free text, picks the unusual words from it and joins neighbors
+into phrases. We put a lone full stop between terms so that separate terms are not joined. On 120 test clips this found
+as many names as TinyASR's exact-phrase function, which its C API doesn't offer.
+
+**The strength of terms is TinyASR's default (1.3), and not an option.** On the same clips and 205 clips without
+the terms, it raised the names recognized from 33 to 60 with no name inserted wrongly. At 2.5 it found 75, but wrote
+"stripe" for "strike".
+
 **Models are downloaded, not bundled.** Each is 30–40 MB compressed and most apps need one or two.
 
 **Models are pinned and verified.** URLs contain an exact Hugging Face revision. The checksum is part of the stored file

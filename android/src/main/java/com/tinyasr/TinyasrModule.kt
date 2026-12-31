@@ -50,6 +50,7 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
   override fun transcribe(
     source: String,
     language: String,
+    terms: String,
     modelName: String,
     modelSha256: String,
     vadName: String,
@@ -60,12 +61,13 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
     engineThread.run("E_TRANSCRIBE", promise) {
       val model = downloaded(modelName, modelSha256, language)
       val vad = downloaded(vadName, vadSha256, language)
-      engine().transcribe(source, model, vad, language)
+      engine().transcribe(source, model, vad, language, terms)
     }
   }
 
   override fun startListening(
     language: String,
+    terms: String,
     modelName: String,
     modelSha256: String,
     vadName: String,
@@ -86,6 +88,7 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
           downloaded(modelName, modelSha256, language),
           downloaded(vadName, vadSha256, language),
           language,
+          terms,
           isStopped = { session.stopped },
           onStarted = {
             started = true

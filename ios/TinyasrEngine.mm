@@ -63,6 +63,7 @@ static void drain(tinyasr_file *file, NSMutableString *words)
                    model:(NSString *)modelPath
                      vad:(NSString *)vadPath
                 language:(NSString *)language
+                   terms:(NSString *)terms
                    error:(NSError **)error
 {
   if (![self load:modelPath vad:vadPath error:error]) {
@@ -78,6 +79,7 @@ static void drain(tinyasr_file *file, NSMutableString *words)
     *error = TinyasrError(@(message));
     return nil;
   }
+  tinyasr_file_set_context(file, terms.UTF8String, nullptr, nullptr, 0);
 
   NSMutableString *words = [NSMutableString stringWithString:@"["];
   std::vector<float> pending;
@@ -122,6 +124,7 @@ static void drain(tinyasr_file *file, NSMutableString *words)
          model:(NSString *)modelPath
            vad:(NSString *)vadPath
       language:(NSString *)language
+         terms:(NSString *)terms
      onStarted:(void (^)(void))onStarted
       onEvents:(void (^)(NSString *))onEvents
          error:(NSError **)error
@@ -136,6 +139,7 @@ static void drain(tinyasr_file *file, NSMutableString *words)
     *error = TinyasrError(@(message));
     return NO;
   }
+  tinyasr_session_set_context(session, terms.UTF8String, nullptr, nullptr, 0);
   const BOOL started = [microphone start:error];
   if (started) {
     onStarted();

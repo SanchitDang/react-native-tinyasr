@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `terms`: names and other words to expect, for `transcribe` and `startListening`.
+
 ## 0.3.0
 
 - Live microphone transcription with `startListening` and `stopListening`. Tested with real speech on

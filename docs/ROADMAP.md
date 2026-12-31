@@ -39,7 +39,8 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [ ] Interruptions, such as a phone call, checked on both platforms
 - [ ] Cancel a running transcription or download
 - [ ] Progress for long files
-- [ ] Context hints for names and terms (`tinyasr_file_set_context`)
+- [x] Names and terms to expect (`terms`), checked with a recording on an iPhone 11 and a Micromax E7533
+- [ ] `terms` checked with live speech on a phone
 - [ ] Optional paragraphs (`tinypar`)
 - [ ] Automatic language detection (`tinylid`)
 - [ ] Decide on 32-bit phones (`armeabi-v7a`)

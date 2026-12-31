@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Button, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Button,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {
   deleteModel,
   downloadModel,
@@ -26,6 +33,8 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
   const [transcript, setTranscript] = useState<Transcript>();
   const [listening, setListening] = useState(false);
   const [partial, setPartial] = useState('');
+  const [names, setNames] = useState('');
+  const terms = names.split(',').map((name) => name.trim());
 
   const run = async (task: () => Promise<string>) => {
     setBusy(true);
@@ -59,7 +68,7 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
     run(async () => {
       setStatus('Transcribing…');
       const began = Date.now();
-      setTranscript(await transcribe(sample, { language: LANGUAGE }));
+      setTranscript(await transcribe(sample, { language: LANGUAGE, terms }));
       return `Done in ${Date.now() - began} ms`;
     });
 
@@ -68,6 +77,7 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
       setTranscript(undefined);
       await startListening({
         language: LANGUAGE,
+        terms,
         onUpdate: (update) => {
           setTranscript(update);
           setPartial(update.partial);
@@ -107,6 +117,14 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
         onPress={download}
         disabled={busy || ready}
       />
+      <TextInput
+        style={styles.input}
+        placeholder="Names and terms to expect, with commas"
+        placeholderTextColor="gray"
+        value={names}
+        onChangeText={setNames}
+        autoCorrect={false}
+      />
       <Button
         title="Transcribe sample"
         onPress={start}
@@ -142,6 +160,7 @@ const styles = StyleSheet.create({
   screen: { backgroundColor: 'white' },
   container: { padding: 24, paddingTop: 72, gap: 12 },
   title: { fontSize: 22, fontWeight: '600' },
+  input: { borderWidth: 1, borderColor: 'gray', padding: 8, color: 'black' },
   result: { gap: 4 },
   text: { fontSize: 18, marginBottom: 12 },
   partial: { color: 'gray' },

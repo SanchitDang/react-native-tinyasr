@@ -11,13 +11,13 @@ internal object TinyasrNative {
   external fun loadModels(modelPath: String, vadPath: String): Long
   external fun freeModels(models: Long)
 
-  external fun startFile(models: Long, language: String): Long
+  external fun startFile(models: Long, language: String, terms: ByteArray): Long
   external fun pushFile(file: Long, audio: FloatArray)
   external fun finishFile(file: Long)
   external fun nextWords(file: Long): ByteArray?
   external fun freeFile(file: Long)
 
-  external fun startSession(models: Long, language: String): Long
+  external fun startSession(models: Long, language: String, terms: ByteArray): Long
   external fun pushSession(session: Long, audio: FloatArray, count: Int): ByteArray?
   external fun finishSession(session: Long): ByteArray?
   external fun freeSession(session: Long)

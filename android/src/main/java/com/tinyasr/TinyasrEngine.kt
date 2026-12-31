@@ -12,9 +12,9 @@ internal class TinyasrEngine(context: Context) {
   private var loadedModel: File? = null
 
   /** Returns a JSON array of words. */
-  fun transcribe(source: String, model: File, vad: File, language: String): String {
+  fun transcribe(source: String, model: File, vad: File, language: String, terms: String): String {
     load(model, vad)
-    val file = TinyasrNative.startFile(models, language)
+    val file = TinyasrNative.startFile(models, language, terms.toByteArray())
     try {
       val words = StringBuilder("[")
       decodeInBackground(source) { audio ->
@@ -37,12 +37,13 @@ internal class TinyasrEngine(context: Context) {
     model: File,
     vad: File,
     language: String,
+    terms: String,
     isStopped: () -> Boolean,
     onStarted: () -> Unit,
     onEvents: (String) -> Unit
   ) {
     load(model, vad)
-    val session = TinyasrNative.startSession(models, language)
+    val session = TinyasrNative.startSession(models, language, terms.toByteArray())
     val microphone = Microphone()
     fun push(count: Int) {
       if (count == 0) return

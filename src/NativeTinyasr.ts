@@ -26,6 +26,8 @@ export interface Spec extends TurboModule {
   transcribe(
     source: string,
     language: string,
+    /** Terms to expect, separated by " . ", or an empty string. */
+    terms: string,
     modelName: string,
     modelSha256: string,
     vadName: string,
@@ -33,6 +35,8 @@ export interface Spec extends TurboModule {
   ): Promise<string>;
   startListening(
     language: string,
+    /** Terms to expect, separated by " . ", or an empty string. */
+    terms: string,
     modelName: string,
     modelSha256: string,
     vadName: string,

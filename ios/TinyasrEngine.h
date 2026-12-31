@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
                             model:(NSString *)modelPath
                               vad:(NSString *)vadPath
                          language:(NSString *)language
+                            terms:(NSString *)terms
                             error:(NSError **)error;
 
 /// Transcribes the microphone until it is stopped or fails. `onEvents` gets JSON arrays of TinyASR events.
@@ -20,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
          model:(NSString *)modelPath
            vad:(NSString *)vadPath
       language:(NSString *)language
+         terms:(NSString *)terms
      onStarted:(void (^)(void))onStarted
       onEvents:(void (^)(NSString *events))onEvents
          error:(NSError **)error;

@@ -25,6 +25,11 @@ export type DownloadProgress = {
 export type TranscribeOptions = {
   /** One of `getSupportedLanguages()`, for example `en` or `hi`. */
   language: string;
+  /**
+   * Names and other words to listen for, such as people, products and places. They become more likely, not certain.
+   * Up to about 30 words are used.
+   */
+  terms?: string[];
 };
 
 export type LiveTranscript = Transcript & {
@@ -32,9 +37,7 @@ export type LiveTranscript = Transcript & {
   partial: string;
 };
 
-export type ListenOptions = {
-  /** One of `getSupportedLanguages()`, for example `en` or `hi`. */
-  language: string;
+export type ListenOptions = TranscribeOptions & {
   /** Called whenever the text changes. */
   onUpdate: (transcript: LiveTranscript) => void;
   /**
@@ -81,6 +84,9 @@ function append(text: string, words: NativeWord[]): string {
     text
   );
 }
+
+/** TinyASR joins neighboring words into phrases. A lone full stop keeps separate terms apart. */
+const joinTerms = (terms: string[]): string => terms.join(' . ');
 
 const toWord = ({ text, start, end }: NativeWord): Word => ({
   text,
@@ -150,12 +156,13 @@ export async function deleteModel(language: string): Promise<void> {
  */
 export async function transcribe(
   source: string,
-  { language }: TranscribeOptions
+  { language, terms = [] }: TranscribeOptions
 ): Promise<Transcript> {
   const model = modelFor(language);
   const json = await native().transcribe(
     source,
     language,
+    joinTerms(terms),
     model.name,
     model.sha256,
     VAD.name,
@@ -173,6 +180,7 @@ let live: { transcript: Transcript; end: () => void } | undefined;
  */
 export async function startListening({
   language,
+  terms = [],
   onUpdate,
   onError,
 }: ListenOptions): Promise<void> {
@@ -219,6 +227,7 @@ export async function startListening({
     await requestMicrophone();
     await module.startListening(
       language,
+      joinTerms(terms),
       model.name,
       model.sha256,
       VAD.name,

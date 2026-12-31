@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <numeric>
+#include <string>
 #include <vector>
 
 #include "tinyasr.h"
@@ -29,6 +30,12 @@ jbyteArray toBytes(JNIEnv *env, const char *text) {
   jbyteArray bytes = env->NewByteArray(length);
   if (bytes != nullptr) env->SetByteArrayRegion(bytes, 0, length, reinterpret_cast<const jbyte *>(text));
   return bytes;
+}
+
+std::string fromBytes(JNIEnv *env, jbyteArray bytes) {
+  std::string text(env->GetArrayLength(bytes), '\0');
+  env->GetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()), reinterpret_cast<jbyte *>(text.data()));
+  return text;
 }
 
 class Utf {
@@ -179,11 +186,12 @@ JNI(void, freeModels)(JNIEnv *, jobject, jlong models) {
   tinyasr_free(reinterpret_cast<tinyasr_models *>(models));
 }
 
-JNI(jlong, startFile)(JNIEnv *env, jobject, jlong models, jstring language) {
+JNI(jlong, startFile)(JNIEnv *env, jobject, jlong models, jstring language, jbyteArray terms) {
   char error[512] = "Could not start the transcription";
   tinyasr_file *file = tinyasr_file_new(reinterpret_cast<tinyasr_models *>(models), Utf(env, language).get(), 0,
                                         error, sizeof error);
   if (file == nullptr) throwError(env, error);
+  tinyasr_file_set_context(file, fromBytes(env, terms).c_str(), nullptr, nullptr, 0);
   return reinterpret_cast<jlong>(file);
 }
 
@@ -207,12 +215,13 @@ JNI(void, freeFile)(JNIEnv *, jobject, jlong file) {
   tinyasr_file_free(reinterpret_cast<tinyasr_file *>(file));
 }
 
-JNI(jlong, startSession)(JNIEnv *env, jobject, jlong models, jstring language) {
+JNI(jlong, startSession)(JNIEnv *env, jobject, jlong models, jstring language, jbyteArray terms) {
   char error[512] = "Could not start listening";
   // Low-CPU mode: without it, a budget phone falls behind live speech. Finished sentences get the same full pass.
   tinyasr_session *session = tinyasr_session_new(reinterpret_cast<tinyasr_models *>(models), Utf(env, language).get(),
                                                  monotonicSeconds, 0, 1, error, sizeof error);
   if (session == nullptr) throwError(env, error);
+  tinyasr_session_set_context(session, fromBytes(env, terms).c_str(), nullptr, nullptr, 0);
   return reinterpret_cast<jlong>(session);
 }
 

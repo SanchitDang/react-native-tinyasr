@@ -57,6 +57,26 @@ const { text, words } = await transcribe('file:///path/to/audio.m4a', {
 `transcribe` takes a file path or a `file://` URI. On Android it also takes `content://` and `android.resource://` URIs.
 The audio can be in any format the system can decode, such as WAV, M4A and MP3.
 
+### Names and terms
+
+Unusual names are often misspelled. List the ones you expect, and TinyASR will favor them:
+
+```ts
+await transcribe(uri, {
+  language: 'en',
+  terms: ['Schaefer', 'Mississauga', 'PostgreSQL'],
+});
+```
+
+`startListening` takes `terms` too. There, they correct a sentence when it is finished, not while it is being spoken.
+
+In a test with 24 difficult names, each spoken by 5 computer voices, terms raised the number recognized from 33 to 60 of
+120. They make a name more likely, not certain, and some have no effect:
+
+- Terms beyond about 30 words in total. The most unusual ones are kept.
+- Words of one or two letters, and words with a dot or more than two digits, such as `Node.js`.
+- Single words the model already treats as common.
+
 ### Live microphone
 
 ```ts
@@ -105,8 +125,8 @@ Keep the app open while listening. Recording in the background isn't supported.
 | `isModelDownloaded(language)` | Checks whether the language is ready to use offline |
 | `downloadModel(language, onProgress?)` | Downloads the model and verifies its checksum |
 | `deleteModel(language)` | Deletes the model. Languages that share it are removed too |
-| `transcribe(source, { language })` | Returns `{ text, words }` |
-| `startListening({ language, onUpdate, onError? })` | Transcribes the microphone until you stop it. One session at a time |
+| `transcribe(source, { language, terms? })` | Returns `{ text, words }` |
+| `startListening({ language, terms?, onUpdate, onError? })` | Transcribes the microphone until you stop it. One session at a time |
 | `stopListening()` | Stops the microphone and returns `{ text, words }` for the whole session |
 | `unload()` | Frees the memory used by the loaded model |
 
@@ -134,7 +154,7 @@ recording to the engine at normal speed. With real speech, there was no noticeab
   transcribed poorly.
 - While listening, `transcribe` is rejected. Stop listening first.
 - There are no speaker labels.
-- Names and numbers are the most likely mistakes. Let people correct the text.
+- Names and numbers are the most likely mistakes. List the ones you expect in `terms`, and let people correct the text.
 - The last model used stays in memory to make the next transcription faster. Call `unload()` when you're done.
 - Tell people when you record them, and follow the recording laws where they live.
 
