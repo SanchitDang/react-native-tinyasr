@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.1.1
+## 0.2.0
 
+- iOS support, with the same API as on Android.
 - Compressed audio is transcribed faster: a 44.1 kHz M4A took 25% less time on a Micromax E7533.
 
 ## 0.1.0

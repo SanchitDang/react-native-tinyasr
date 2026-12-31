@@ -17,7 +17,19 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [x] Tested on an emulator with M4A (44.1 kHz stereo), MP3 (48 kHz), OGG Opus (48 kHz stereo) and WAV (8 kHz)
 - [ ] Tested with a recording of an hour or more
 
-## Phase 2: Live microphone, Android (0.2.x)
+## Phase 2: iPhone, audio files (0.2.x)
+
+- [x] TinyASR built as an XCFramework for devices and simulators
+- [x] Audio decoding and model storage on iOS
+- [x] Same API and same results as on Android, checked on a simulator with WAV, M4A, MP3 and OGG Opus
+- [x] Installed with CocoaPods into a new React Native app (0.89, simulator)
+- [x] Example app builds for real iPhones
+- [ ] iOS build passes in CI
+- [ ] Published on npm
+- [ ] Installed into an Expo app on iOS
+- [ ] Tested on a real iPhone, with speed and memory use recorded in the README
+
+## Phase 3: Live microphone, Android and iOS (0.3.x)
 
 - [ ] `startListening` / `stopListening` with partial and final text events
 - [ ] Microphone permission and audio interruptions handled
@@ -28,17 +40,6 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [ ] Optional paragraphs (`tinypar`)
 - [ ] Automatic language detection (`tinylid`)
 - [ ] Decide on 32-bit phones (`armeabi-v7a`)
-
-## Phase 3: iPhone (0.3.x)
-
-The scaffold's iOS files were removed so that the package doesn't claim support it lacks. Generate them again with
-`create-react-native-library`, or restore them from the first commit.
-
-- [ ] TinyASR built as an XCFramework for devices and simulators
-- [ ] Audio decoding and model storage on iOS
-- [ ] Same API and same results as on Android
-- [ ] Live microphone
-- [ ] iOS build in CI
 
 ## Phase 4: Stable release (1.0)
 

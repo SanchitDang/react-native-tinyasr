@@ -1,6 +1,6 @@
 {
   "name": "react-native-tinyasr",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Offline speech-to-text for React Native, powered by TinyASR. Unofficial bindings.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -16,6 +16,9 @@
     "src",
     "lib",
     "android",
+    "ios",
+    "*.podspec",
+    "Package.swift",
     "THIRD_PARTY_NOTICES.md",
     "!android/build",
     "!android/gradle",
@@ -34,12 +37,15 @@
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "test": "jest",
-    "build:native": "bash scripts/build-android.sh",
-    "prepack": "node -e \"for (const abi of ['arm64-v8a','x86_64']) require('fs').accessSync('android/src/main/jniLibs/' + abi + '/libtinyasr_jni.so')\""
+    "build:native": "bash scripts/build-android.sh && bash scripts/build-ios.sh",
+    "prepack": "node scripts/check-native.js",
+    "build:native:android": "bash scripts/build-android.sh",
+    "build:native:ios": "bash scripts/build-ios.sh"
   },
   "keywords": [
     "react-native",
     "android",
+    "ios",
     "speech-to-text",
     "speech-recognition",
     "transcription",
@@ -146,5 +152,8 @@
       "jest"
     ],
     "version": "0.65.0"
+  },
+  "swiftpmConfig": {
+    "name": "Tinyasr"
   }
 }

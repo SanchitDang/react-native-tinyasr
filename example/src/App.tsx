@@ -10,9 +10,14 @@ import {
 
 const LANGUAGE = 'en';
 // A public-domain recording bundled in the app: John F. Kennedy, 1961.
-const SAMPLE = 'android.resource://tinyasr.example/raw/jfk';
+const ANDROID_SAMPLE = 'android.resource://tinyasr.example/raw/jfk';
 
-export default function App() {
+type Props = {
+  /** Path of the bundled recording. Set by SceneDelegate.swift on iOS. */
+  sample?: string;
+};
+
+export default function App({ sample = ANDROID_SAMPLE }: Props) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('Checking the model…');
@@ -50,7 +55,7 @@ export default function App() {
     run(async () => {
       setStatus('Transcribing…');
       const began = Date.now();
-      setTranscript(await transcribe(SAMPLE, { language: LANGUAGE }));
+      setTranscript(await transcribe(sample, { language: LANGUAGE }));
       return `Done in ${Date.now() - began} ms`;
     });
 
@@ -63,7 +68,7 @@ export default function App() {
     });
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
       <Text style={styles.title}>react-native-tinyasr</Text>
       <Text>{status}</Text>
       <Button
@@ -92,6 +97,7 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  screen: { backgroundColor: 'white' },
   container: { padding: 24, paddingTop: 72, gap: 12 },
   title: { fontSize: 22, fontWeight: '600' },
   result: { gap: 4 },

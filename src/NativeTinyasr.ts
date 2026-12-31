@@ -26,5 +26,5 @@ export interface Spec extends TurboModule {
   readonly onDownloadProgress: CodegenTypes.EventEmitter<NativeDownloadProgress>;
 }
 
-// Null on platforms without a native implementation yet, so importing the package never crashes.
+// Null where there is no native module, so importing the package never crashes.
 export default TurboModuleRegistry.get<Spec>('Tinyasr');

@@ -8,8 +8,7 @@ Offline speech-to-text for React Native. Audio is transcribed on the phone, with
 
 This is an unofficial package. It is not made or endorsed by Telegram or the TinyASR authors.
 
-> **Early release.** Android only, audio files only. iOS and live microphone transcription are on the
-> [roadmap](docs/ROADMAP.md).
+> **Early release.** Audio files only. Live microphone transcription is on the [roadmap](docs/ROADMAP.md).
 
 - **Private:** audio never leaves the device. The network is used only to download a model.
 - **Small:** about 1 MB per CPU architecture in your app, plus a 32–42 MB download per language model.
@@ -19,6 +18,7 @@ This is an unofficial package. It is not made or endorsed by Telegram or the Tin
 
 - React Native with the New Architecture
 - Android 7.0 (API 24) or later, on a 64-bit device (`arm64-v8a` or `x86_64`)
+- iOS 15.1 or later
 - With Expo, a [development build](https://docs.expo.dev/develop/development-builds/introduction/). Expo Go can't load
   native code from this package.
 
@@ -28,7 +28,9 @@ This is an unofficial package. It is not made or endorsed by Telegram or the Tin
 npm install react-native-tinyasr
 ```
 
-Then rebuild the app. You don't need Rust or the Android NDK: the native library is included.
+For iOS, also run `pod install` in the `ios` folder (not needed with Expo or Swift Package Manager).
+
+Then rebuild the app. You don't need Rust or the Android NDK: the native libraries are included.
 
 ## Usage
 
@@ -51,8 +53,8 @@ const { text, words } = await transcribe('file:///path/to/audio.m4a', {
 // words: [{ text: 'And', start: 0.44, end: 0.48 }, ...]  (times in seconds)
 ```
 
-`transcribe` takes a file path or a `file://`, `content://` or `android.resource://` URI, in any audio format that
-Android can decode, such as WAV, M4A, MP3 and OGG (Opus).
+`transcribe` takes a file path or a `file://` URI. On Android it also takes `content://` and `android.resource://` URIs.
+The audio can be in any format the system can decode, such as WAV, M4A and MP3.
 
 ## API
 

@@ -31,7 +31,7 @@ type NativeWord = Word & { join?: boolean };
 function native() {
   if (NativeTinyasr == null) {
     throw new Error(
-      "react-native-tinyasr: the native module was not found. Only Android is supported for now, and the app must be rebuilt after installing the package (Expo Go can't be used)."
+      "react-native-tinyasr: the native module was not found. Rebuild the app after installing the package (Expo Go can't be used). Only Android and iOS are supported."
     );
   }
   return NativeTinyasr;
@@ -107,8 +107,8 @@ export async function deleteModel(language: string): Promise<void> {
 
 /**
  * Transcribes an audio file on the device.
- * @param source A path, or a `file://`, `content://` or `android.resource://` URI,
- * in any audio format Android can decode.
+ * @param source A path or a `file://` URI. On Android also a `content://` or `android.resource://` URI.
+ * The audio can be in any format the system can decode.
  */
 export async function transcribe(
   source: string,

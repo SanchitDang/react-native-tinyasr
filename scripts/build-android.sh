@@ -4,10 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TINYASR_REPO=https://github.com/dkaraush/tinyasr.git
-TINYASR_COMMIT=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 API=24
-SRC=.native/tinyasr
 OUT=android/src/main/jniLibs
 
 if [ -z "${ANDROID_NDK_HOME:-}" ]; then
@@ -17,15 +14,7 @@ fi
 BIN=$(ls -d "${ANDROID_NDK_HOME:-/missing}"/toolchains/llvm/prebuilt/*/bin 2>/dev/null | head -1 || true)
 [ -n "$BIN" ] || { echo "Android NDK not found. Set ANDROID_NDK_HOME." >&2; exit 1; }
 
-# Fetch only the sources: the upstream repository also holds more than 1 GB of models.
-if [ "$(git -C "$SRC" rev-parse HEAD 2>/dev/null || true)" != "$TINYASR_COMMIT" ] || [ ! -f "$SRC/Cargo.toml" ]; then
-  rm -rf "$SRC" && mkdir -p "$SRC"
-  git -C "$SRC" init -q
-  git -C "$SRC" remote add origin "$TINYASR_REPO"
-  git -C "$SRC" sparse-checkout set --no-cone /src/ /include/ /Cargo.toml /README.md /LICENSE
-  git -C "$SRC" fetch -q --depth 1 --filter=blob:none origin "$TINYASR_COMMIT"
-  git -C "$SRC" checkout -q FETCH_HEAD
-fi
+source scripts/tinyasr-source.sh
 
 rustup target add aarch64-linux-android x86_64-linux-android
 

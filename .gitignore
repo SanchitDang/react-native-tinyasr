@@ -83,3 +83,4 @@ nitrogen/
 # TinyASR sources and the libraries built from them (yarn build:native)
 .native/
 android/src/main/jniLibs/
+ios/TinyasrCore.xcframework/

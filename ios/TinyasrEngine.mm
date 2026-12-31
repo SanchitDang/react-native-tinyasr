@@ -1,0 +1,180 @@
+#import "TinyasrEngine.h"
+
+#import <AVFoundation/AVFoundation.h>
+#import <TinyasrCore/tinyasr.h>
+#import <sys/sysctl.h>
+
+#include <vector>
+
+#import "TinyasrErrors.h"
+
+static const int kSampleRate = 16000;
+
+static uint32_t performanceCores()
+{
+  int32_t count = 0;
+  size_t size = sizeof(count);
+  if (sysctlbyname("hw.perflevel0.physicalcpu", &count, &size, nullptr, 0) != 0 || count < 1) {
+    return 1;
+  }
+  return (uint32_t)count;
+}
+
+/// Appends the words of every ready piece, joining the pieces' JSON arrays into one.
+static void drain(tinyasr_file *file, NSMutableString *words)
+{
+  while (const char *piece = tinyasr_file_next(file)) {
+    NSString *json = [@(piece) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (json.length <= 2) {
+      continue;
+    }
+    if (words.length > 1) {
+      [words appendString:@","];
+    }
+    [words appendString:[json substringWithRange:NSMakeRange(1, json.length - 2)]];
+  }
+}
+
+@implementation TinyasrEngine {
+  tinyasr_models *_models;
+  NSString *_loadedModel;
+}
+
+- (void)dealloc
+{
+  tinyasr_free(_models);
+}
+
+- (void)unload
+{
+  tinyasr_free(_models);
+  _models = nullptr;
+  _loadedModel = nil;
+}
+
+- (NSString *)transcribe:(NSString *)source
+                   model:(NSString *)modelPath
+                     vad:(NSString *)vadPath
+                language:(NSString *)language
+                   error:(NSError **)error
+{
+  if (![self load:modelPath vad:vadPath error:error]) {
+    return nil;
+  }
+  AVAssetReader *reader = [self openAudio:source error:error];
+  if (reader == nil) {
+    return nil;
+  }
+  char message[512] = "Could not start the transcription";
+  tinyasr_file *file = tinyasr_file_new(_models, language.UTF8String, 0, message, sizeof message);
+  if (file == nullptr) {
+    *error = TinyasrError(@(message));
+    return nil;
+  }
+
+  NSMutableString *words = [NSMutableString stringWithString:@"["];
+  std::vector<float> pending;
+  while (true) {
+    @autoreleasepool {
+      CMSampleBufferRef sample = [reader.outputs.firstObject copyNextSampleBuffer];
+      if (sample == nullptr) {
+        break;
+      }
+      CMBlockBufferRef block = CMSampleBufferGetDataBuffer(sample);
+      const size_t bytes = block == nullptr ? 0 : CMBlockBufferGetDataLength(block);
+      const size_t before = pending.size();
+      pending.resize(before + bytes / sizeof(float));
+      if (bytes > 0) {
+        CMBlockBufferCopyDataBytes(block, 0, bytes / sizeof(float) * sizeof(float), pending.data() + before);
+      }
+      CFRelease(sample);
+      // About a second at a time: TinyASR gains nothing from smaller pieces.
+      if (pending.size() >= kSampleRate) {
+        tinyasr_file_push(file, pending.data(), pending.size());
+        pending.clear();
+        drain(file, words);
+      }
+    }
+  }
+
+  NSString *result;
+  if (reader.status == AVAssetReaderStatusCompleted) {
+    tinyasr_file_push(file, pending.data(), pending.size());
+    tinyasr_file_finish(file);
+    drain(file, words);
+    [words appendString:@"]"];
+    result = words;
+  } else {
+    *error = reader.error ?: TinyasrError([NSString stringWithFormat:@"Could not decode %@", source]);
+  }
+  tinyasr_file_free(file);
+  return result;
+}
+
+- (BOOL)load:(NSString *)modelPath vad:(NSString *)vadPath error:(NSError **)error
+{
+  if (_models != nullptr && [_loadedModel isEqualToString:modelPath]) {
+    return YES;
+  }
+  [self unload];
+  char message[512] = "Could not load the model";
+  _models = tinyasr_load_file(
+      modelPath.fileSystemRepresentation, vadPath.fileSystemRepresentation, message, sizeof message);
+  if (_models == nullptr) {
+    *error = TinyasrError(@(message));
+    return NO;
+  }
+  tinyasr_set_threads(_models, performanceCores());
+  _loadedModel = [modelPath copy];
+  return YES;
+}
+
+/// Opens a file for reading as mono 16 kHz float samples. iOS does the mixing and resampling.
+- (AVAssetReader *)openAudio:(NSString *)source error:(NSError **)error
+{
+  NSURL *url = [source hasPrefix:@"file://"] ? [NSURL URLWithString:source] : [NSURL fileURLWithPath:source];
+  if (url == nil || ![NSFileManager.defaultManager isReadableFileAtPath:url.path]) {
+    *error = TinyasrError([NSString stringWithFormat:@"Can't read the audio file: %@", source]);
+    return nil;
+  }
+  AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:nil];
+  __block AVAssetTrack *track;
+  __block NSError *trackError;
+  dispatch_semaphore_t loaded = dispatch_semaphore_create(0);
+  [asset loadTracksWithMediaType:AVMediaTypeAudio
+               completionHandler:^(NSArray<AVAssetTrack *> *tracks, NSError *loadError) {
+                 track = tracks.firstObject;
+                 trackError = loadError;
+                 dispatch_semaphore_signal(loaded);
+               }];
+  dispatch_semaphore_wait(loaded, DISPATCH_TIME_FOREVER);
+  if (track == nil) {
+    *error = trackError ?: TinyasrError([NSString stringWithFormat:@"No audio track found in %@", source]);
+    return nil;
+  }
+
+  AVAssetReader *reader = [AVAssetReader assetReaderWithAsset:asset error:error];
+  if (reader == nil) {
+    return nil;
+  }
+  AVAssetReaderTrackOutput *output =
+      [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:track
+                                                 outputSettings:@{
+                                                   AVFormatIDKey : @(kAudioFormatLinearPCM),
+                                                   AVSampleRateKey : @(kSampleRate),
+                                                   AVNumberOfChannelsKey : @1,
+                                                   AVLinearPCMBitDepthKey : @32,
+                                                   AVLinearPCMIsFloatKey : @YES,
+                                                   AVLinearPCMIsBigEndianKey : @NO,
+                                                   AVLinearPCMIsNonInterleaved : @NO
+                                                 }];
+  output.alwaysCopiesSampleData = NO;
+  [reader addOutput:output];
+  if (![reader startReading]) {
+    *error = reader.error ?: TinyasrError([NSString stringWithFormat:@"Could not decode %@", source]);
+    return nil;
+  }
+  return reader;
+}
+
+@end

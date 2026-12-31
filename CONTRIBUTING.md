@@ -21,10 +21,17 @@ yarn
 
 > Since the project relies on Yarn workspaces, you cannot use [`npm`](https://github.com/npm/cli) for development without manually migrating.
 
-Then build TinyASR for Android. You need [Rust](https://rustup.rs) and an Android NDK, which you can install from Android Studio's SDK Manager:
+Then build TinyASR. You need [Rust](https://rustup.rs), plus an Android NDK (from Android Studio's SDK Manager) or Xcode:
 
 ```sh
-yarn build:native
+yarn build:native:android
+yarn build:native:ios
+```
+
+For iOS, also set up the Swift packages of the example app:
+
+```sh
+yarn example react-native spm
 ```
 
 Run it again after changing anything in `android/src/main/cpp`.
@@ -43,10 +50,11 @@ To start the packager:
 yarn example start
 ```
 
-To run the example app on Android:
+To run the example app on Android or iOS:
 
 ```sh
 yarn example android
+yarn example ios
 ```
 
 Make sure your code passes TypeScript:
@@ -80,12 +88,13 @@ yarn test
 The `package.json` file contains various scripts for common tasks:
 
 - `yarn`: setup project by installing dependencies.
-- `yarn build:native`: build TinyASR for Android.
+- `yarn build:native`: build TinyASR for Android and iOS.
 - `yarn typecheck`: type-check files with TypeScript.
 - `yarn lint`: lint files with [ESLint](https://eslint.org/).
 - `yarn test`: run unit tests with [Jest](https://jestjs.io/).
 - `yarn example start`: start the Metro server for the example app.
 - `yarn example android`: run the example app on Android.
+- `yarn example ios`: run the example app on iOS.
 
 ### Sending a pull request
 

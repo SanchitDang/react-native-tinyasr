@@ -8,9 +8,11 @@ done and what comes next.
 
 ```sh
 yarn                      # install
-yarn build:native         # build TinyASR for Android; needed once after cloning, and after C++ changes
+yarn build:native         # build TinyASR for Android and iOS; needed once after cloning, and after C++ changes
+                          # (one platform: build:native:android or build:native:ios)
 yarn typecheck && yarn lint && yarn test
 yarn example android      # run the example app
+yarn example react-native spm && yarn example ios
 ```
 
 Android builds need `JAVA_HOME` and `ANDROID_HOME`. On a Mac with Android Studio:
@@ -22,12 +24,12 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 
 ## Rules
 
-- `src/NativeTinyasr.ts` is the contract. When it changes, update `TinyasrModule.kt` too.
-- Call the TinyASR engine only from `engineThread`.
-- Don't edit `.native/` or `jniLibs/`. They are generated and not in git.
+- `src/NativeTinyasr.ts` is the contract. When it changes, update `TinyasrModule.kt` and `Tinyasr.mm` too.
+- Call the TinyASR engine only from `engineThread` (Android) or `_engineQueue` (iOS).
+- Don't edit `.native/`, `jniLibs/` or `TinyasrCore.xcframework`. They are generated and not in git.
 - Don't commit models or audio of real people without permission.
 - Unit tests mock the native module. They don't prove that transcription works, so test native changes in the example
-  app on a device or emulator.
+  app on a device, emulator or simulator.
 - Don't copy code from Telegram's Android app, which has a different license (GPL).
 - Tick items in `docs/ROADMAP.md` only after checking that they work.
 - Describe performance only with numbers measured on a named device.

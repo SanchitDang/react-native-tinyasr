@@ -16,10 +16,19 @@ Android (Kotlin)           android/src/main/java/com/tinyasr
 Native                     android/src/main/cpp/tinyasr_jni.cpp
   mix to mono → resample to 16 kHz → TinyASR C API
         │ statically linked
-TinyASR (Rust)             fetched and built by scripts/build-android.sh
+TinyASR (Rust)             fetched and built by scripts/build-android.sh and scripts/build-ios.sh
+        │
+iOS (Objective-C++)        ios
+  Tinyasr.mm               queues, promises, errors, progress events
+  TinyasrModelStore.mm     download → SHA-256 check → unpack → rename
+  TinyasrEngine.mm         decodes audio (AVAssetReader), calls the TinyASR C API
+  TinyasrCore.xcframework  TinyASR itself, generated
 ```
 
 ## How a file is transcribed
+
+This describes Android. iOS follows the same steps, but the system decodes in the background, mixes and resamples by
+itself, so there is no decoder thread or resampler of ours.
 
 1. JavaScript picks the model that contains the language and calls native `transcribe`.
 2. The engine thread loads the model, unless it is already loaded.
@@ -31,10 +40,16 @@ TinyASR (Rust)             fetched and built by scripts/build-android.sh
 ## Decisions
 
 **The native library is prebuilt and shipped on npm.** People who install the package need neither Rust nor the NDK.
-The `.so` files are not in git. `yarn build:native` creates them, and `prepack` stops a release that lacks them.
+The compiled libraries are not in git. `yarn build:native` creates them, and `prepack` stops a release that lacks them.
 
 **The JNI layer is linked into the same `.so` as TinyASR.** Only the JNI functions are exported, so the library can't
 clash with another copy of TinyASR or the C++ runtime in the app.
+
+**iOS uses Objective-C++, not Swift.** React Native modules are Objective-C++ at the boundary and TinyASR has a C API, so
+Swift would add a layer without a benefit.
+
+**On iOS, TinyASR is a dynamic framework.** Rust's static library is about 30 MB per architecture. Linking it into a
+framework that exports only `tinyasr_*` keeps about 1 MB.
 
 **Models are downloaded, not bundled.** Each is 30–40 MB compressed and most apps need one or two.
 
@@ -54,8 +69,8 @@ The decoder thread undoes the pinning it inherits, to leave the fast cores to Ti
 
 ## Updating TinyASR
 
-1. Change `TINYASR_COMMIT` in `scripts/build-android.sh` and read the upstream changes to `include/tinyasr.h`.
+1. Change `TINYASR_COMMIT` in `scripts/tinyasr-source.sh` and read the upstream changes to `include/tinyasr.h`.
 2. If the models changed, update `REVISION`, checksums and sizes in `src/models.ts`. Checksums come from
    `https://huggingface.co/api/models/TelegramMessenger/TinyASR/tree/<revision>/models`.
 3. Read each model's languages with `tinyasr_lang()`. Don't guess them from file names.
-4. Run `yarn build:native` and test on a device.
+4. Run `yarn build:native` and test on Android and iOS.

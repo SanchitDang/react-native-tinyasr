@@ -32,6 +32,7 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     reactNativeFactory?.startReactNative(
       withModuleName: "TinyasrExample",
       in: window,
+      initialProperties: ["sample": Bundle.main.path(forResource: "jfk", ofType: "wav") ?? ""],
       connectionOptions: connectionOptions
     )
 
