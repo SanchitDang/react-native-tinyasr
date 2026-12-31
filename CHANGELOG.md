@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Live microphone transcription with `startListening` and `stopListening`. Tested on an Android phone, not yet on a real
+  iPhone.
+
 ## 0.2.0
 
 - iOS support, with the same API as on Android.

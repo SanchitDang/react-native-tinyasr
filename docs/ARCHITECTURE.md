@@ -3,6 +3,7 @@
 ```
 App (TypeScript)
   src/index.tsx            public API, picks the model for a language, builds the text
+  src/permission.ts        asks for the microphone on Android
   src/models.ts            model list: URLs pinned to a revision, checksums, languages
   src/NativeTinyasr.ts     TurboModule spec (Codegen generates NativeTinyasrSpec from it)
         │
@@ -11,6 +12,7 @@ Android (Kotlin)           android/src/main/java/com/tinyasr
   ModelStore.kt            download → SHA-256 check → unpack → rename
   TinyasrEngine.kt         drives TinyASR on the engine thread
   AudioDecoder.kt          decodes audio (MediaExtractor + MediaCodec) on its own thread
+  Microphone.kt            records 16 kHz mono (AudioRecord)
   TinyasrNative.kt         declares the JNI functions
         │ JNI
 Native                     android/src/main/cpp/tinyasr_jni.cpp
@@ -22,6 +24,7 @@ iOS (Objective-C++)        ios
   Tinyasr.mm               queues, promises, errors, progress events
   TinyasrModelStore.mm     download → SHA-256 check → unpack → rename
   TinyasrEngine.mm         decodes audio (AVAssetReader), calls the TinyASR C API
+  TinyasrMicrophone.mm     permission, recording (AudioQueue), interruptions
   TinyasrCore.xcframework  TinyASR itself, generated
 ```
 
@@ -37,7 +40,21 @@ itself, so there is no decoder thread or resampler of ours.
 4. The engine thread takes the pieces from the queue and pushes them into TinyASR.
 5. TinyASR returns finished words as JSON. Kotlin joins the arrays, and JavaScript parses them and builds the text.
 
+## How the microphone is transcribed
+
+1. `startListening` gets permission, then calls native `startListening`.
+2. The engine thread loads the model, opens a TinyASR streaming session and starts the microphone.
+3. It pushes audio into the session and sends the resulting events to JavaScript as `onSpeech`.
+4. JavaScript adds `commit` words to the final text, swaps the text on `replace`, and shows `partial` words separately.
+5. `stopListening` stops the microphone and finishes the session. The last events arrive before its promise resolves.
+
+Listening keeps the engine thread busy, so `transcribe` is rejected with `E_BUSY` until it stops.
+
 ## Decisions
+
+**Android listens in TinyASR's low-CPU mode.** On a Micromax E7533 the normal streaming mode needed 106% of real time, so
+it would fall further and further behind. Low-CPU mode needed 81%, with an average delay of 0.5 s. iOS uses the normal
+mode; its speed on a real iPhone has not been measured.
 
 **The native library is prebuilt and shipped on npm.** People who install the package need neither Rust nor the NDK.
 The compiled libraries are not in git. `yarn build:native` creates them, and `prepack` stops a release that lacks them.

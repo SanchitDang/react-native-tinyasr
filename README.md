@@ -3,12 +3,13 @@
 [![npm](https://img.shields.io/npm/v/react-native-tinyasr)](https://www.npmjs.com/package/react-native-tinyasr)
 [![CI](https://github.com/SanchitDang/react-native-tinyasr/actions/workflows/ci.yml/badge.svg)](https://github.com/SanchitDang/react-native-tinyasr/actions/workflows/ci.yml)
 
-Offline speech-to-text for React Native. Audio is transcribed on the phone, with word timestamps, using
+Offline speech-to-text for React Native. Audio files and live speech are transcribed on the phone, with word timestamps, using
 [TinyASR](https://github.com/dkaraush/tinyasr).
 
 This is an unofficial package. It is not made or endorsed by Telegram or the TinyASR authors.
 
-> **Early release.** Audio files only. Live microphone transcription is on the [roadmap](docs/ROADMAP.md).
+> **Early release.** Live microphone transcription is new. It has been tested on an Android phone, but not yet on a real
+> iPhone. See the [roadmap](docs/ROADMAP.md).
 
 - **Private:** audio never leaves the device. The network is used only to download a model.
 - **Small:** about 1 MB per CPU architecture in your app, plus a 32–42 MB download per language model.
@@ -56,6 +57,45 @@ const { text, words } = await transcribe('file:///path/to/audio.m4a', {
 `transcribe` takes a file path or a `file://` URI. On Android it also takes `content://` and `android.resource://` URIs.
 The audio can be in any format the system can decode, such as WAV, M4A and MP3.
 
+### Live microphone
+
+```ts
+import { startListening, stopListening } from 'react-native-tinyasr';
+
+await startListening({
+  language: 'en',
+  onUpdate: ({ text, partial }) => {
+    // text is final. partial is what is being said now, and can still change.
+    console.log(text, partial);
+  },
+  onError: (error) => console.warn(error.message),
+});
+
+// Later:
+const { text, words } = await stopListening();
+```
+
+`startListening` asks for permission to use the microphone. Declare it in your app first:
+
+- **Android:** in `AndroidManifest.xml`, add `<uses-permission android:name="android.permission.RECORD_AUDIO" />`
+- **iOS:** in `Info.plist`, add `NSMicrophoneUsageDescription` with the reason you need the microphone
+- **Expo:** in `app.json`, then run `npx expo prebuild`:
+
+```json
+{
+  "expo": {
+    "android": { "permissions": ["android.permission.RECORD_AUDIO"] },
+    "ios": {
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Turns your speech into text."
+      }
+    }
+  }
+}
+```
+
+Keep the app open while listening. Recording in the background isn't supported.
+
 ## API
 
 | Function | What it does |
@@ -66,6 +106,8 @@ The audio can be in any format the system can decode, such as WAV, M4A and MP3.
 | `downloadModel(language, onProgress?)` | Downloads the model and verifies its checksum |
 | `deleteModel(language)` | Deletes the model. Languages that share it are removed too |
 | `transcribe(source, { language })` | Returns `{ text, words }` |
+| `startListening({ language, onUpdate, onError? })` | Transcribes the microphone until you stop it. One session at a time |
+| `stopListening()` | Stops the microphone and returns `{ text, words }` for the whole session |
 | `unload()` | Frees the memory used by the loaded model |
 
 ## Performance
@@ -80,10 +122,14 @@ Measured on a Micromax E7533, a budget phone with Android 11 and 4 GB of RAM, us
 
 The app used about 150 MB of memory while transcribing, however long the recording.
 
+Live text ran 0.5 s behind the speech on average and 2.5 s at most. This was measured on the same phone by feeding a
+recording to the engine at normal speed.
+
 ## Good to know
 
 - You choose one language per transcription. It isn't detected automatically, and speech that mixes languages may be
   transcribed poorly.
+- While listening, `transcribe` is rejected. Stop listening first.
 - There are no speaker labels.
 - Names and numbers are the most likely mistakes. Let people correct the text.
 - The last model used stays in memory to make the next transcription faster. Call `unload()` when you're done.

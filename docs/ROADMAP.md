@@ -25,15 +25,18 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [x] Installed with CocoaPods into a new React Native app (0.89, simulator)
 - [x] Example app builds for real iPhones
 - [x] iOS build passes in CI
-- [ ] Published on npm
+- [x] Published on npm
 - [ ] Installed into an Expo app on iOS
 - [ ] Tested on a real iPhone, with speed and memory use recorded in the README
 
 ## Phase 3: Live microphone, Android and iOS (0.3.x)
 
-- [ ] `startListening` / `stopListening` with partial and final text events
-- [ ] Microphone permission and audio interruptions handled
-- [ ] Live transcription example
+- [x] `startListening` / `stopListening` with partial and final text events
+- [x] Live transcription example
+- [x] Real speech transcribed on an Android phone (Micromax E7533)
+- [x] Clear error when microphone permission is refused on Android
+- [ ] Real speech transcribed on an iPhone, including the permission prompt
+- [ ] Interruptions, such as a phone call, checked on both platforms
 - [ ] Cancel a running transcription or download
 - [ ] Progress for long files
 - [ ] Context hints for names and terms (`tinyasr_file_set_context`)
