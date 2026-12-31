@@ -1,5 +1,5 @@
-// JNI layer between TinyasrEngine.kt and the TinyASR C API.
-// All calls for one engine come from a single thread (see TinyasrModule.kt).
+// JNI layer between TinyasrNative.kt and the TinyASR C API.
+// Models and files are used from the engine thread, converters from the decoder thread.
 #include <jni.h>
 #include <sched.h>
 
@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <numeric>
 #include <vector>
 
 #include "tinyasr.h"
@@ -69,86 +70,94 @@ int pinToBigCores() {
 }
 
 // Streaming windowed-sinc resampler to 16 kHz. Low-passes when going down, so no aliasing.
+// The rates' ratio is a fraction, so output samples fall on a fixed set of positions ("phases") between input
+// samples. The filter for each phase is computed once.
 class Resampler {
  public:
-  explicit Resampler(int inputRate)
-      : step_(static_cast<double>(inputRate) / kTargetRate),
-        cutoff_(std::min(1.0, 1.0 / step_)),
-        half_(static_cast<int>(std::ceil(kZeros / cutoff_))),
-        input_(half_, 0.0f),
-        position_(half_) {
-    for (int i = 0; i <= kZeros * kSteps; i++) {
-      const double x = static_cast<double>(i) / kSteps;
-      const double sinc = i == 0 ? 1.0 : std::sin(kPi * x) / (kPi * x);
-      kernel_.push_back(static_cast<float>(sinc * (0.5 + 0.5 * std::cos(kPi * x / kZeros))));
+  explicit Resampler(int inputRate) {
+    const int divisor = std::gcd(inputRate, kTargetRate);
+    phases_ = kTargetRate / divisor;
+    advance_ = inputRate / divisor;
+    if (passthrough()) return;
+    const double cutoff = std::min(1.0, static_cast<double>(kTargetRate) / inputRate);
+    half_ = static_cast<int>(std::ceil(kZeros / cutoff));
+    filters_.resize(static_cast<size_t>(phases_) * taps());
+    for (int phase = 0; phase < phases_; phase++) {
+      for (int i = 0; i < taps(); i++) {
+        const double x = (i - (half_ - 1) - static_cast<double>(phase) / phases_) * cutoff;
+        if (std::fabs(x) >= kZeros) continue;
+        const double sinc = x == 0 ? 1.0 : std::sin(kPi * x) / (kPi * x);
+        const double window = 0.5 + 0.5 * std::cos(kPi * x / kZeros);
+        filters_[static_cast<size_t>(phase) * taps() + i] = static_cast<float>(sinc * window * cutoff);
+      }
     }
-    kernel_.push_back(0.0f);
+    input_.assign(half_ - 1, 0.0f);
   }
 
+  // Appends the resampled audio to out.
   void push(const std::vector<float> &samples, std::vector<float> &out) {
-    if (step_ == 1.0) {
-      out = samples;
+    if (passthrough()) {
+      out.insert(out.end(), samples.begin(), samples.end());
       return;
     }
     input_.insert(input_.end(), samples.begin(), samples.end());
-    run(out);
+    size_t start = 0;  // first input sample under the filter
+    while (start + taps() <= input_.size()) {
+      out.push_back(dot(&input_[start], &filters_[static_cast<size_t>(phase_) * taps()], taps()));
+      phase_ += advance_;
+      start += phase_ / phases_;
+      phase_ %= phases_;
+    }
+    // start is within input_: one step is always shorter than the filter.
+    input_.erase(input_.begin(), input_.begin() + static_cast<std::ptrdiff_t>(start));
   }
 
   void finish(std::vector<float> &out) {
-    out.clear();
-    if (step_ == 1.0) return;
-    input_.insert(input_.end(), half_, 0.0f);
-    run(out);
+    if (!passthrough()) push(std::vector<float>(half_, 0.0f), out);
   }
 
  private:
   static constexpr int kZeros = 16;
-  static constexpr int kSteps = 256;
 
-  void run(std::vector<float> &out) {
-    out.clear();
-    while (position_ + half_ < static_cast<double>(input_.size())) {
-      const int first = std::max(0, static_cast<int>(std::ceil(position_ - half_)));
-      const int last = static_cast<int>(std::floor(position_ + half_));
-      double sum = 0;
-      for (int i = first; i <= last; i++) {
-        const double x = std::fabs(i - position_) * cutoff_ * kSteps;
-        const int k = static_cast<int>(x);
-        if (k >= kZeros * kSteps) continue;
-        sum += input_[i] * (kernel_[k] + (x - k) * (kernel_[k + 1] - kernel_[k]));
-      }
-      out.push_back(static_cast<float>(sum * cutoff_));
-      position_ += step_;
-    }
-    const int drop = static_cast<int>(position_) - half_;
-    if (drop > 0) {
-      const int n = std::min<int>(drop, static_cast<int>(input_.size()));
-      input_.erase(input_.begin(), input_.begin() + n);
-      position_ -= n;
-    }
+  bool passthrough() const { return phases_ == 1 && advance_ == 1; }
+  int taps() const { return 2 * half_; }
+
+  static float dot(const float *a, const float *b, int n) {
+#pragma clang fp reassociate(on) contract(fast)
+    float sum = 0;
+    for (int i = 0; i < n; i++) sum += a[i] * b[i];
+    return sum;
   }
 
-  double step_;
-  double cutoff_;
-  int half_;
+  int phases_ = 1;
+  int advance_ = 1;
+  int half_ = 0;
+  int phase_ = 0;
+  std::vector<float> filters_;
   std::vector<float> input_;
-  double position_;
-  std::vector<float> kernel_;
 };
 
-struct Transcription {
-  tinyasr_file *file;
+// Turns decoded audio into mono 16 kHz samples.
+struct Converter {
   Resampler resampler;
   int channels;
   std::vector<float> mono;
-  std::vector<float> resampled;
+  std::vector<float> ready;
 };
+
+jfloatArray takeReady(JNIEnv *env, Converter *c) {
+  const auto length = static_cast<jsize>(c->ready.size());
+  jfloatArray audio = env->NewFloatArray(length);
+  if (audio != nullptr) env->SetFloatArrayRegion(audio, 0, length, c->ready.data());
+  c->ready.clear();
+  return audio;
+}
 
 }  // namespace
 
-#define JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_tinyasr_TinyasrEngine_##name
+#define JNI(type, name) extern "C" JNIEXPORT type JNICALL Java_com_tinyasr_TinyasrNative_##name
 
-JNI(jlong, nativeLoad)(JNIEnv *env, jobject, jstring modelPath, jstring vadPath) {
+JNI(jlong, loadModels)(JNIEnv *env, jobject, jstring modelPath, jstring vadPath) {
   char error[512] = "Could not load the model";
   tinyasr_models *models =
       tinyasr_load_file(Utf(env, modelPath).get(), Utf(env, vadPath).get(), error, sizeof error);
@@ -160,37 +169,67 @@ JNI(jlong, nativeLoad)(JNIEnv *env, jobject, jstring modelPath, jstring vadPath)
   return reinterpret_cast<jlong>(models);
 }
 
-JNI(void, nativeFree)(JNIEnv *, jobject, jlong models) {
+JNI(void, freeModels)(JNIEnv *, jobject, jlong models) {
   tinyasr_free(reinterpret_cast<tinyasr_models *>(models));
 }
 
-JNI(jlong, nativeStart)(JNIEnv *env, jobject, jlong models, jstring language, jint sampleRate, jint channels) {
+JNI(jlong, startFile)(JNIEnv *env, jobject, jlong models, jstring language) {
   char error[512] = "Could not start the transcription";
   tinyasr_file *file = tinyasr_file_new(reinterpret_cast<tinyasr_models *>(models), Utf(env, language).get(), 0,
                                         error, sizeof error);
-  if (file == nullptr) {
-    throwError(env, error);
-    return 0;
-  }
-  return reinterpret_cast<jlong>(new Transcription{file, Resampler(sampleRate), channels, {}, {}});
+  if (file == nullptr) throwError(env, error);
+  return reinterpret_cast<jlong>(file);
+}
+
+JNI(void, pushFile)(JNIEnv *env, jobject, jlong file, jfloatArray audio) {
+  jfloat *samples = env->GetFloatArrayElements(audio, nullptr);
+  if (samples == nullptr) return;
+  tinyasr_file_push(reinterpret_cast<tinyasr_file *>(file), samples, env->GetArrayLength(audio));
+  env->ReleaseFloatArrayElements(audio, samples, JNI_ABORT);
+}
+
+JNI(void, finishFile)(JNIEnv *, jobject, jlong file) {
+  tinyasr_file_finish(reinterpret_cast<tinyasr_file *>(file));
+}
+
+// The next piece as a UTF-8 JSON array of words, or null when more audio is needed.
+JNI(jbyteArray, nextWords)(JNIEnv *env, jobject, jlong file) {
+  return toBytes(env, tinyasr_file_next(reinterpret_cast<tinyasr_file *>(file)));
+}
+
+JNI(void, freeFile)(JNIEnv *, jobject, jlong file) {
+  tinyasr_file_free(reinterpret_cast<tinyasr_file *>(file));
+}
+
+// A new thread inherits the engine thread's pinning. The decoder calls this to leave the fast cores to TinyASR.
+JNI(void, useAllCores)(JNIEnv *, jobject) {
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  for (int i = 0; i < CPU_SETSIZE; i++) CPU_SET(i, &set);
+  sched_setaffinity(0, sizeof set, &set);
+}
+
+JNI(jlong, newConverter)(JNIEnv *, jobject, jint sampleRate, jint channels) {
+  return reinterpret_cast<jlong>(new Converter{Resampler(sampleRate), channels, {}, {}});
 }
 
 // pcm: a direct buffer of interleaved 16-bit or 32-bit float samples.
-JNI(void, nativePush)(JNIEnv *env, jobject, jlong handle, jobject pcm, jint offset, jint bytes, jboolean isFloat) {
-  auto *t = reinterpret_cast<Transcription *>(handle);
+// Returns audio once about a second is ready, otherwise null.
+JNI(jfloatArray, convert)(JNIEnv *env, jobject, jlong converter, jobject pcm, jint offset, jint size, jboolean isFloat) {
+  auto *c = reinterpret_cast<Converter *>(converter);
   const auto *data = static_cast<const uint8_t *>(env->GetDirectBufferAddress(pcm));
   if (data == nullptr) {
     throwError(env, "The audio buffer is not direct");
-    return;
+    return nullptr;
   }
   data += offset;
   const size_t width = isFloat ? sizeof(float) : sizeof(int16_t);
-  const size_t frames = static_cast<size_t>(bytes) / (width * t->channels);
-  t->mono.resize(frames);
+  const size_t frames = static_cast<size_t>(size) / (width * c->channels);
+  c->mono.resize(frames);
   for (size_t i = 0; i < frames; i++) {
     float sum = 0;
-    for (int c = 0; c < t->channels; c++) {
-      const uint8_t *at = data + (i * t->channels + c) * width;
+    for (int channel = 0; channel < c->channels; channel++) {
+      const uint8_t *at = data + (i * c->channels + channel) * width;
       if (isFloat) {
         float v;
         memcpy(&v, at, sizeof v);
@@ -201,26 +240,19 @@ JNI(void, nativePush)(JNIEnv *env, jobject, jlong handle, jobject pcm, jint offs
         sum += static_cast<float>(v) / 32768.0f;
       }
     }
-    t->mono[i] = sum / static_cast<float>(t->channels);
+    c->mono[i] = sum / static_cast<float>(c->channels);
   }
-  t->resampler.push(t->mono, t->resampled);
-  tinyasr_file_push(t->file, t->resampled.data(), t->resampled.size());
+  c->resampler.push(c->mono, c->ready);
+  return c->ready.size() < kTargetRate ? nullptr : takeReady(env, c);
 }
 
-JNI(void, nativeFinish)(JNIEnv *, jobject, jlong handle) {
-  auto *t = reinterpret_cast<Transcription *>(handle);
-  t->resampler.finish(t->resampled);
-  tinyasr_file_push(t->file, t->resampled.data(), t->resampled.size());
-  tinyasr_file_finish(t->file);
+// The remaining audio.
+JNI(jfloatArray, finishConverter)(JNIEnv *env, jobject, jlong converter) {
+  auto *c = reinterpret_cast<Converter *>(converter);
+  c->resampler.finish(c->ready);
+  return takeReady(env, c);
 }
 
-// The next piece as a UTF-8 JSON array of words, or null when more audio is needed.
-JNI(jbyteArray, nativeNext)(JNIEnv *env, jobject, jlong handle) {
-  return toBytes(env, tinyasr_file_next(reinterpret_cast<Transcription *>(handle)->file));
-}
-
-JNI(void, nativeEnd)(JNIEnv *, jobject, jlong handle) {
-  auto *t = reinterpret_cast<Transcription *>(handle);
-  tinyasr_file_free(t->file);
-  delete t;
+JNI(void, freeConverter)(JNIEnv *, jobject, jlong converter) {
+  delete reinterpret_cast<Converter *>(converter);
 }

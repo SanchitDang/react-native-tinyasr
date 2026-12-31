@@ -1,6 +1,6 @@
 {
   "name": "react-native-tinyasr",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Offline speech-to-text for React Native, powered by TinyASR. Unofficial bindings.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",

@@ -9,7 +9,9 @@ App (TypeScript)
 Android (Kotlin)           android/src/main/java/com/tinyasr
   TinyasrModule.kt         threads, promises, errors, progress events
   ModelStore.kt            download → SHA-256 check → unpack → rename
-  TinyasrEngine.kt         decodes audio (MediaExtractor + MediaCodec), drives TinyASR
+  TinyasrEngine.kt         drives TinyASR on the engine thread
+  AudioDecoder.kt          decodes audio (MediaExtractor + MediaCodec) on its own thread
+  TinyasrNative.kt         declares the JNI functions
         │ JNI
 Native                     android/src/main/cpp/tinyasr_jni.cpp
   mix to mono → resample to 16 kHz → TinyASR C API
@@ -21,8 +23,9 @@ TinyASR (Rust)             fetched and built by scripts/build-android.sh
 
 1. JavaScript picks the model that contains the language and calls native `transcribe`.
 2. The engine thread loads the model, unless it is already loaded.
-3. Audio is decoded piece by piece, so long recordings are never held in memory whole.
-4. Each piece is mixed to mono, resampled to 16 kHz and pushed into TinyASR.
+3. A decoder thread decodes the audio, mixes it to mono and resamples it to 16 kHz. It puts about a second at a time in
+   a queue of up to 8 pieces, so long recordings are never held in memory whole.
+4. The engine thread takes the pieces from the queue and pushes them into TinyASR.
 5. TinyASR returns finished words as JSON. Kotlin joins the arrays, and JavaScript parses them and builds the text.
 
 ## Decisions
@@ -40,6 +43,10 @@ name, so an updated model never reuses an old file.
 
 **One thread owns the engine.** TinyASR objects are not thread-safe. The thread is pinned to the phone's fastest cores,
 as `tinyasr.h` recommends. Downloads use a different thread, so they don't block transcription.
+
+**Decoding has its own thread.** Android's decoder takes about 2 ms per packet on a slow phone, and compressed audio has
+up to 47 packets a second. Decoding on the engine thread made a 44.1 kHz M4A about 50% slower to transcribe than a WAV.
+The decoder thread undoes the pinning it inherits, to leave the fast cores to TinyASR.
 
 **One language per transcription.** This is a TinyASR rule, not ours.
 
