@@ -1,5 +1,8 @@
 # react-native-tinyasr
 
+[![npm](https://img.shields.io/npm/v/react-native-tinyasr)](https://www.npmjs.com/package/react-native-tinyasr)
+[![CI](https://github.com/SanchitDang/react-native-tinyasr/actions/workflows/ci.yml/badge.svg)](https://github.com/SanchitDang/react-native-tinyasr/actions/workflows/ci.yml)
+
 Offline speech-to-text for React Native. Audio is transcribed on the phone, with word timestamps, using
 [TinyASR](https://github.com/dkaraush/tinyasr).
 
