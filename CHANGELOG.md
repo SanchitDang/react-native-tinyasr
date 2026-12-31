@@ -2,8 +2,8 @@
 
 ## 0.3.0
 
-- Live microphone transcription with `startListening` and `stopListening`. Tested on an Android phone, not yet on a real
-  iPhone.
+- Live microphone transcription with `startListening` and `stopListening`. Tested with real speech on
+  a Micromax E7533 and an iPhone 11.
 
 ## 0.2.0
 

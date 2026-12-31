@@ -8,8 +8,8 @@ Offline speech-to-text for React Native. Audio files and live speech are transcr
 
 This is an unofficial package. It is not made or endorsed by Telegram or the TinyASR authors.
 
-> **Early release.** Live microphone transcription is new. It has been tested on an Android phone, but not yet on a real
-> iPhone. See the [roadmap](docs/ROADMAP.md).
+> **Early release.** Live microphone transcription is new. It has been tested on a Micromax E7533 and an iPhone 11. See the
+> [roadmap](docs/ROADMAP.md) for what comes next.
 
 - **Private:** audio never leaves the device. The network is used only to download a model.
 - **Small:** about 1 MB per CPU architecture in your app, plus a 32–42 MB download per language model.
@@ -123,7 +123,7 @@ Measured on a Micromax E7533, a budget phone with Android 11 and 4 GB of RAM, us
 The app used about 150 MB of memory while transcribing, however long the recording.
 
 Live text ran 0.5 s behind the speech on average and 2.5 s at most. This was measured on the same phone by feeding a
-recording to the engine at normal speed.
+recording to the engine at normal speed. With real speech, there was no noticeable lag on that phone or on an iPhone 11.
 
 ## Good to know
 

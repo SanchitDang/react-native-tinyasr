@@ -54,7 +54,7 @@ Listening keeps the engine thread busy, so `transcribe` is rejected with `E_BUSY
 
 **Android listens in TinyASR's low-CPU mode.** On a Micromax E7533 the normal streaming mode needed 106% of real time, so
 it would fall further and further behind. Low-CPU mode needed 81%, with an average delay of 0.5 s. iOS uses the normal
-mode; its speed on a real iPhone has not been measured.
+mode, which showed no noticeable lag on an iPhone 11. Its load there has not been measured.
 
 **The native library is prebuilt and shipped on npm.** People who install the package need neither Rust nor the NDK.
 The compiled libraries are not in git. `yarn build:native` creates them, and `prepack` stops a release that lacks them.

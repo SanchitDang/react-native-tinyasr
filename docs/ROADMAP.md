@@ -35,7 +35,7 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [x] Live transcription example
 - [x] Real speech transcribed on an Android phone (Micromax E7533)
 - [x] Clear error when microphone permission is refused on Android
-- [ ] Real speech transcribed on an iPhone, including the permission prompt
+- [x] Real speech transcribed on an iPhone (iPhone 11)
 - [ ] Interruptions, such as a phone call, checked on both platforms
 - [ ] Cancel a running transcription or download
 - [ ] Progress for long files
