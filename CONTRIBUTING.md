@@ -21,17 +21,17 @@ yarn
 
 > Since the project relies on Yarn workspaces, you cannot use [`npm`](https://github.com/npm/cli) for development without manually migrating.
 
-For iOS development, run the following after cloning the project or changing native dependencies:
+Then build TinyASR for Android. You need [Rust](https://rustup.rs) and an Android NDK, which you can install from Android Studio's SDK Manager:
 
 ```sh
-yarn example react-native spm
+yarn build:native
 ```
+
+Run it again after changing anything in `android/src/main/cpp`.
 
 The [example app](/example/) demonstrates usage of the library. You need to run it to test any changes you make.
 
 It is configured to use the local version of the library, so any changes you make to the library's source code will be reflected in the example app. Changes to the library's JavaScript code will be reflected in the example app without a rebuild, but native code changes will require a rebuild of the example app.
-
-If you want to use Android Studio or Xcode to edit the native code, you can open the `example/android` or `example/ios` directories respectively in those editors. To edit the Objective-C or Swift files, open `example/ios/TinyasrExample.xcodeproj` in Xcode and find the source files at `Package Dependencies > Tinyasr`.
 
 To edit the Java or Kotlin files, open `example/android` in Android studio and find the source files at `react-native-tinyasr` under `Android`.
 
@@ -47,12 +47,6 @@ To run the example app on Android:
 
 ```sh
 yarn example android
-```
-
-To run the example app on iOS:
-
-```sh
-yarn example ios
 ```
 
 Make sure your code passes TypeScript:
@@ -86,12 +80,12 @@ yarn test
 The `package.json` file contains various scripts for common tasks:
 
 - `yarn`: setup project by installing dependencies.
+- `yarn build:native`: build TinyASR for Android.
 - `yarn typecheck`: type-check files with TypeScript.
 - `yarn lint`: lint files with [ESLint](https://eslint.org/).
 - `yarn test`: run unit tests with [Jest](https://jestjs.io/).
 - `yarn example start`: start the Metro server for the example app.
 - `yarn example android`: run the example app on Android.
-- `yarn example ios`: run the example app on iOS.
 
 ### Sending a pull request
 

@@ -1,20 +1,99 @@
-import { Text, View, StyleSheet } from 'react-native';
-import { multiply } from 'react-native-tinyasr';
+import { useEffect, useState } from 'react';
+import { Button, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  deleteModel,
+  downloadModel,
+  isModelDownloaded,
+  transcribe,
+  type Transcript,
+} from 'react-native-tinyasr';
 
-const result = multiply(3, 7);
+const LANGUAGE = 'en';
+// A public-domain recording bundled in the app: John F. Kennedy, 1961.
+const SAMPLE = 'android.resource://tinyasr.example/raw/jfk';
 
 export default function App() {
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('Checking the model…');
+  const [transcript, setTranscript] = useState<Transcript>();
+
+  const run = async (task: () => Promise<string>) => {
+    setBusy(true);
+    try {
+      setStatus(await task());
+    } catch (error) {
+      setStatus(`Error: ${error instanceof Error ? error.message : error}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    run(async () => {
+      const downloaded = await isModelDownloaded(LANGUAGE);
+      setReady(downloaded);
+      return downloaded ? 'Model ready' : 'Model not downloaded';
+    });
+  }, []);
+
+  const download = () =>
+    run(async () => {
+      await downloadModel(LANGUAGE, ({ received, total }) =>
+        setStatus(`Downloading ${Math.round((100 * received) / total)}%`)
+      );
+      setReady(true);
+      return 'Model ready';
+    });
+
+  const start = () =>
+    run(async () => {
+      setStatus('Transcribing…');
+      const began = Date.now();
+      setTranscript(await transcribe(SAMPLE, { language: LANGUAGE }));
+      return `Done in ${Date.now() - began} ms`;
+    });
+
+  const remove = () =>
+    run(async () => {
+      await deleteModel(LANGUAGE);
+      setReady(false);
+      setTranscript(undefined);
+      return 'Model deleted';
+    });
+
   return (
-    <View style={styles.container}>
-      <Text>Result: {result}</Text>
-    </View>
+    <ScrollView contentContainerStyle={styles.container}>
+      <Text style={styles.title}>react-native-tinyasr</Text>
+      <Text>{status}</Text>
+      <Button
+        title="Download model"
+        onPress={download}
+        disabled={busy || ready}
+      />
+      <Button
+        title="Transcribe sample"
+        onPress={start}
+        disabled={busy || !ready}
+      />
+      <Button title="Delete model" onPress={remove} disabled={busy || !ready} />
+      {transcript && (
+        <View style={styles.result}>
+          <Text style={styles.text}>{transcript.text}</Text>
+          {transcript.words.map((word, index) => (
+            <Text key={index}>
+              {word.start.toFixed(2)}–{word.end.toFixed(2)} {word.text}
+            </Text>
+          ))}
+        </View>
+      )}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  container: { padding: 24, paddingTop: 72, gap: 12 },
+  title: { fontSize: 22, fontWeight: '600' },
+  result: { gap: 4 },
+  text: { fontSize: 18, marginBottom: 12 },
 });

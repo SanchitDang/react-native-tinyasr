@@ -1,7 +1,30 @@
-import { TurboModuleRegistry, type TurboModule } from 'react-native';
+import {
+  TurboModuleRegistry,
+  type CodegenTypes,
+  type TurboModule,
+} from 'react-native';
+
+export type NativeDownloadProgress = {
+  name: string;
+  received: number;
+  total: number;
+};
 
 export interface Spec extends TurboModule {
-  multiply(a: number, b: number): number;
+  isDownloaded(name: string, sha256: string): Promise<boolean>;
+  download(name: string, url: string, sha256: string): Promise<void>;
+  remove(name: string, sha256: string): Promise<void>;
+  transcribe(
+    source: string,
+    language: string,
+    modelName: string,
+    modelSha256: string,
+    vadName: string,
+    vadSha256: string
+  ): Promise<string>;
+  unload(): Promise<void>;
+  readonly onDownloadProgress: CodegenTypes.EventEmitter<NativeDownloadProgress>;
 }
 
-export default TurboModuleRegistry.getEnforcing<Spec>('Tinyasr');
+// Null on platforms without a native implementation yet, so importing the package never crashes.
+export default TurboModuleRegistry.get<Spec>('Tinyasr');

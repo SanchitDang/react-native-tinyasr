@@ -16,12 +16,7 @@
     "src",
     "lib",
     "android",
-    "ios",
-    "cpp",
-    "*.podspec",
-    "Package.swift",
-    "react-native.config.js",
-    "!ios/build",
+    "THIRD_PARTY_NOTICES.md",
     "!android/build",
     "!android/gradle",
     "!android/gradlew",
@@ -34,16 +29,24 @@
   ],
   "scripts": {
     "example": "yarn workspace react-native-tinyasr-example",
-    "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
+    "clean": "del-cli android/build example/android/build example/android/app/build lib",
     "prepare": "bob build",
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
-    "test": "jest"
+    "test": "jest",
+    "build:native": "bash scripts/build-android.sh",
+    "prepack": "node -e \"for (const abi of ['arm64-v8a','x86_64']) require('fs').accessSync('android/src/main/jniLibs/' + abi + '/libtinyasr_jni.so')\""
   },
   "keywords": [
     "react-native",
-    "ios",
-    "android"
+    "android",
+    "speech-to-text",
+    "speech-recognition",
+    "transcription",
+    "asr",
+    "offline",
+    "on-device",
+    "tinyasr"
   ],
   "repository": {
     "type": "git",
@@ -113,9 +116,6 @@
     "android": {
       "javaPackageName": "com.tinyasr"
     }
-  },
-  "swiftpmConfig": {
-    "name": "Tinyasr"
   },
   "prettier": {
     "quoteProps": "consistent",
