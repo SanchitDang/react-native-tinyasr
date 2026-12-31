@@ -49,7 +49,7 @@ const { text, words } = await transcribe('file:///path/to/audio.m4a', {
 ```
 
 `transcribe` takes a file path or a `file://`, `content://` or `android.resource://` URI, in any audio format that
-Android can decode, such as WAV, M4A, MP3 and OGG.
+Android can decode, such as WAV, M4A, MP3 and OGG (Opus).
 
 ## API
 

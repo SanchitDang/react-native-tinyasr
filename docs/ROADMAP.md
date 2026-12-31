@@ -14,7 +14,7 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [ ] Installed from npm into a new React Native app
 - [ ] Installed from npm into an Expo development build
 - [ ] Tested on a real phone, with speed and memory use recorded in the README
-- [ ] Tested with stereo, 44.1 kHz and 48 kHz files in M4A, MP3 and OGG
+- [x] Tested on an emulator with M4A (44.1 kHz stereo), MP3 (48 kHz), OGG Opus (48 kHz stereo) and WAV (8 kHz)
 - [ ] Tested with a recording of an hour or more
 
 ## Phase 2: Live microphone, Android (0.2.x)

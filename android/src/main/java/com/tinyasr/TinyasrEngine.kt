@@ -7,6 +7,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 
 /** Decodes audio and runs TinyASR. Not thread-safe: use it from one thread only. */
@@ -79,8 +80,13 @@ internal class TinyasrEngine(private val context: Context) {
     var sink: PcmSink? = null
     try {
       val uri = Uri.parse(source)
-      if (uri.scheme == null) extractor.setDataSource(source)
-      else extractor.setDataSource(context, uri, null)
+      val path = if (uri.scheme == null) source else uri.path.takeIf { uri.scheme == "file" }
+      if (path != null) {
+        if (!File(path).canRead()) throw FileNotFoundException("Can't read the audio file: $path")
+        extractor.setDataSource(path)
+      } else {
+        extractor.setDataSource(context, uri, null)
+      }
 
       val track = (0 until extractor.trackCount).firstOrNull {
         extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
