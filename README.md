@@ -112,18 +112,21 @@ Keep the app open while listening. Recording in the background isn't supported.
 
 ## Performance
 
-Measured on a Micromax E7533, a budget phone with Android 11 and 4 GB of RAM, using the English model:
+Time to transcribe with the English model, on an iPhone 11 and on a Micromax E7533, a budget phone with Android 11 and
+4 GB of RAM:
 
-| Audio | Time to transcribe |
-| --- | --- |
-| 11 seconds, WAV | 2.6 s (3.7 s the first time, while the model loads) |
-| 1 minute, M4A | 17 s |
-| 1 hour, M4A | 14.5 min |
+| Audio | iPhone 11 | Micromax E7533 |
+| --- | --- | --- |
+| 11 seconds, WAV, first time (the model loads) | 0.6 s | 3.7 s |
+| 11 seconds, WAV | 0.24 s | 2.6 s |
+| 1 minute, M4A | 1.3 s | 17 s |
+| 1 hour, M4A | 84 s | 14.5 min |
 
-The app used about 150 MB of memory while transcribing, however long the recording.
+While transcribing, the whole example app used up to 55 MB of memory on the iPhone and about 150 MB on the Micromax,
+however long the recording. The two systems count memory differently, so don't compare these directly.
 
-Live text ran 0.5 s behind the speech on average and 2.5 s at most. This was measured on the same phone by feeding a
-recording to the engine at normal speed. With real speech, there was no noticeable lag on that phone or on an iPhone 11.
+Live text ran 0.5 s behind the speech on average and 2.5 s at most on the Micromax. This was measured by feeding a
+recording to the engine at normal speed. With real speech, there was no noticeable lag on either phone.
 
 ## Good to know
 
