@@ -4,6 +4,7 @@
 #include <sched.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -137,6 +138,11 @@ class Resampler {
   std::vector<float> input_;
 };
 
+// TinyASR uses this to notice when the phone can't keep up with live speech.
+double monotonicSeconds() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 // Turns decoded audio into mono 16 kHz samples.
 struct Converter {
   Resampler resampler;
@@ -199,6 +205,32 @@ JNI(jbyteArray, nextWords)(JNIEnv *env, jobject, jlong file) {
 
 JNI(void, freeFile)(JNIEnv *, jobject, jlong file) {
   tinyasr_file_free(reinterpret_cast<tinyasr_file *>(file));
+}
+
+JNI(jlong, startSession)(JNIEnv *env, jobject, jlong models, jstring language) {
+  char error[512] = "Could not start listening";
+  // Low-CPU mode: without it, a budget phone falls behind live speech. Finished sentences get the same full pass.
+  tinyasr_session *session = tinyasr_session_new(reinterpret_cast<tinyasr_models *>(models), Utf(env, language).get(),
+                                                 monotonicSeconds, 0, 1, error, sizeof error);
+  if (session == nullptr) throwError(env, error);
+  return reinterpret_cast<jlong>(session);
+}
+
+// Returns a UTF-8 JSON array of events (see tinyasr.h).
+JNI(jbyteArray, pushSession)(JNIEnv *env, jobject, jlong session, jfloatArray audio, jint count) {
+  jfloat *samples = env->GetFloatArrayElements(audio, nullptr);
+  if (samples == nullptr) return nullptr;
+  const char *events = tinyasr_session_push(reinterpret_cast<tinyasr_session *>(session), samples, count);
+  env->ReleaseFloatArrayElements(audio, samples, JNI_ABORT);
+  return toBytes(env, events);
+}
+
+JNI(jbyteArray, finishSession)(JNIEnv *env, jobject, jlong session) {
+  return toBytes(env, tinyasr_session_finish(reinterpret_cast<tinyasr_session *>(session)));
+}
+
+JNI(void, freeSession)(JNIEnv *, jobject, jlong session) {
+  tinyasr_session_free(reinterpret_cast<tinyasr_session *>(session));
 }
 
 // A new thread inherits the engine thread's pinning. The decoder calls this to leave the fast cores to TinyASR.

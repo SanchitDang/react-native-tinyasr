@@ -36,6 +36,7 @@ let package = Package(
       linkerSettings: [
         .linkedLibrary("z"),
         .linkedFramework("AVFoundation"),
+        .linkedFramework("AudioToolbox"),
         .linkedFramework("CoreMedia"),
       ]
     ),

@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+@class TinyasrMicrophone;
+
 NS_ASSUME_NONNULL_BEGIN
 
 /// Decodes audio and runs TinyASR. Not thread-safe: use it from one serial queue only.
@@ -11,6 +13,16 @@ NS_ASSUME_NONNULL_BEGIN
                               vad:(NSString *)vadPath
                          language:(NSString *)language
                             error:(NSError **)error;
+
+/// Transcribes the microphone until it is stopped or fails. `onEvents` gets JSON arrays of TinyASR events.
+/// Returns NO if listening could not start.
+- (BOOL)listen:(TinyasrMicrophone *)microphone
+         model:(NSString *)modelPath
+           vad:(NSString *)vadPath
+      language:(NSString *)language
+     onStarted:(void (^)(void))onStarted
+      onEvents:(void (^)(NSString *events))onEvents
+         error:(NSError **)error;
 
 /// Frees the loaded model.
 - (void)unload;

@@ -4,6 +4,8 @@ import {
   deleteModel,
   downloadModel,
   isModelDownloaded,
+  startListening,
+  stopListening,
   transcribe,
   type Transcript,
 } from 'react-native-tinyasr';
@@ -22,6 +24,8 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('Checking the model…');
   const [transcript, setTranscript] = useState<Transcript>();
+  const [listening, setListening] = useState(false);
+  const [partial, setPartial] = useState('');
 
   const run = async (task: () => Promise<string>) => {
     setBusy(true);
@@ -59,6 +63,33 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
       return `Done in ${Date.now() - began} ms`;
     });
 
+  const listen = () =>
+    run(async () => {
+      setTranscript(undefined);
+      await startListening({
+        language: LANGUAGE,
+        onUpdate: (update) => {
+          setTranscript(update);
+          setPartial(update.partial);
+        },
+        onError: (error) => setStatus(`Interrupted: ${error.message}`),
+      });
+      setListening(true);
+      return 'Listening. Say something…';
+    });
+
+  const stop = () =>
+    run(async () => {
+      setStatus('Finishing…');
+      try {
+        setTranscript(await stopListening());
+      } finally {
+        setListening(false);
+        setPartial('');
+      }
+      return 'Stopped';
+    });
+
   const remove = () =>
     run(async () => {
       await deleteModel(LANGUAGE);
@@ -79,12 +110,23 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
       <Button
         title="Transcribe sample"
         onPress={start}
+        disabled={busy || !ready || listening}
+      />
+      <Button
+        title={listening ? 'Stop listening' : 'Start listening'}
+        onPress={listening ? stop : listen}
         disabled={busy || !ready}
       />
-      <Button title="Delete model" onPress={remove} disabled={busy || !ready} />
+      <Button
+        title="Delete model"
+        onPress={remove}
+        disabled={busy || !ready || listening}
+      />
       {transcript && (
         <View style={styles.result}>
-          <Text style={styles.text}>{transcript.text}</Text>
+          <Text style={styles.text}>
+            {transcript.text} <Text style={styles.partial}>{partial}</Text>
+          </Text>
           {transcript.words.map((word, index) => (
             <Text key={index}>
               {word.start.toFixed(2)}–{word.end.toFixed(2)} {word.text}
@@ -102,4 +144,5 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '600' },
   result: { gap: 4 },
   text: { fontSize: 18, marginBottom: 12 },
+  partial: { color: 'gray' },
 });

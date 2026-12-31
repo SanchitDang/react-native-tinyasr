@@ -7,6 +7,7 @@
 #include <vector>
 
 #import "TinyasrErrors.h"
+#import "TinyasrMicrophone.h"
 
 static const int kSampleRate = 16000;
 
@@ -18,6 +19,12 @@ static uint32_t performanceCores()
     return 1;
   }
   return (uint32_t)count;
+}
+
+// TinyASR uses this to notice when the phone can't keep up with live speech.
+static double monotonicSeconds()
+{
+  return NSProcessInfo.processInfo.systemUptime;
 }
 
 /// Appends the words of every ready piece, joining the pieces' JSON arrays into one.
@@ -109,6 +116,53 @@ static void drain(tinyasr_file *file, NSMutableString *words)
   }
   tinyasr_file_free(file);
   return result;
+}
+
+- (BOOL)listen:(TinyasrMicrophone *)microphone
+         model:(NSString *)modelPath
+           vad:(NSString *)vadPath
+      language:(NSString *)language
+     onStarted:(void (^)(void))onStarted
+      onEvents:(void (^)(NSString *))onEvents
+         error:(NSError **)error
+{
+  if (![self load:modelPath vad:vadPath error:error]) {
+    return NO;
+  }
+  char message[512] = "Could not start listening";
+  tinyasr_session *session =
+      tinyasr_session_new(_models, language.UTF8String, monotonicSeconds, 0, 0, message, sizeof message);
+  if (session == nullptr) {
+    *error = TinyasrError(@(message));
+    return NO;
+  }
+  const BOOL started = [microphone start:error];
+  if (started) {
+    onStarted();
+    std::vector<float> samples;
+    while (!microphone.stopped) {
+      @autoreleasepool {
+        [microphone read:samples atLeast:kSampleRate * 32 / 100]; // TinyASR streams in steps of 320 ms
+        const char *events = tinyasr_session_push(session, samples.data(), samples.size());
+        if (events != nullptr && strcmp(events, "[]") != 0) {
+          onEvents(@(events));
+        }
+      }
+    }
+    // What was recorded while the last piece was being transcribed.
+    [microphone read:samples atLeast:0];
+    const char *events = tinyasr_session_push(session, samples.data(), samples.size());
+    if (events != nullptr) {
+      onEvents(@(events));
+    }
+    events = tinyasr_session_finish(session);
+    if (events != nullptr) {
+      onEvents(@(events));
+    }
+  }
+  [microphone close];
+  tinyasr_session_free(session);
+  return started;
 }
 
 - (BOOL)load:(NSString *)modelPath vad:(NSString *)vadPath error:(NSError **)error

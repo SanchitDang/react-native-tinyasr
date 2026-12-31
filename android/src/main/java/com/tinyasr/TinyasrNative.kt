@@ -17,6 +17,11 @@ internal object TinyasrNative {
   external fun nextWords(file: Long): ByteArray?
   external fun freeFile(file: Long)
 
+  external fun startSession(models: Long, language: String): Long
+  external fun pushSession(session: Long, audio: FloatArray, count: Int): ByteArray?
+  external fun finishSession(session: Long): ByteArray?
+  external fun freeSession(session: Long)
+
   external fun useAllCores()
   external fun newConverter(sampleRate: Int, channels: Int): Long
   external fun convert(converter: Long, pcm: ByteBuffer, offset: Int, size: Int, isFloat: Boolean): FloatArray?

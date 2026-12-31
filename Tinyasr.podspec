@@ -15,7 +15,7 @@ Pod::Spec.new do |s|
 
   s.source_files = "ios/*.{h,mm}"
   s.vendored_frameworks = "ios/TinyasrCore.xcframework"
-  s.frameworks = "AVFoundation", "CoreMedia"
+  s.frameworks = "AVFoundation", "AudioToolbox", "CoreMedia"
   s.libraries = "z"
   s.public_header_files = "ios/include/*.h"
 

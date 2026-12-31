@@ -5,6 +5,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 
 class TinyasrModule(reactContext: ReactApplicationContext) :
   NativeTinyasrSpec(reactContext) {
@@ -15,6 +16,13 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
   private val engineThread = Executors.newSingleThreadExecutor()
   private val downloadThread = Executors.newSingleThreadExecutor()
   private var engine: TinyasrEngine? = null
+
+  /** The current microphone session, from startListening until its last event was sent. */
+  private val listening = AtomicReference<Listening?>(null)
+
+  private class Listening {
+    @Volatile var stopped = false
+  }
 
   override fun isDownloaded(name: String, sha256: String, promise: Promise) =
     downloadThread.run("E_STORAGE", promise) { store.file(name, sha256).exists() }
@@ -47,22 +55,97 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
     vadName: String,
     vadSha256: String,
     promise: Promise
-  ) = engineThread.run("E_TRANSCRIBE", promise) {
-    val model = store.file(modelName, modelSha256)
-    val vad = store.file(vadName, vadSha256)
-    check(model.exists() && vad.exists()) {
-      "The model for \"$language\" is not downloaded. Call downloadModel(\"$language\") first."
+  ) {
+    if (rejectIfListening(promise)) return
+    engineThread.run("E_TRANSCRIBE", promise) {
+      val model = downloaded(modelName, modelSha256, language)
+      val vad = downloaded(vadName, vadSha256, language)
+      engine().transcribe(source, model, vad, language)
     }
-    val current = engine ?: TinyasrEngine(reactApplicationContext).also { engine = it }
-    current.transcribe(source, model, vad, language)
   }
 
-  override fun unload(promise: Promise) = engineThread.run("E_UNLOAD", promise) {
-    engine?.unload()
-    null
+  override fun startListening(
+    language: String,
+    modelName: String,
+    modelSha256: String,
+    vadName: String,
+    vadSha256: String,
+    promise: Promise
+  ) {
+    val session = Listening()
+    if (!listening.compareAndSet(null, session)) {
+      rejectIfListening(promise)
+      return
+    }
+    // Occupies the engine thread until the session ends.
+    engineThread.execute {
+      var started = false
+      var error: Throwable? = null
+      try {
+        engine().listen(
+          downloaded(modelName, modelSha256, language),
+          downloaded(vadName, vadSha256, language),
+          language,
+          isStopped = { session.stopped },
+          onStarted = {
+            started = true
+            promise.resolve(null)
+          },
+          onEvents = { events ->
+            emitOnSpeech(Arguments.createMap().apply { putString("events", events) })
+          }
+        )
+      } catch (e: Exception) {
+        error = e
+      } catch (e: LinkageError) {
+        error = e
+      }
+      listening.set(null)
+      if (!started) {
+        reject(promise, "E_LISTEN", error ?: IllegalStateException("Could not start listening"))
+      } else if (error != null) {
+        emitOnListeningFailed(
+          Arguments.createMap().apply { putString("message", error.message ?: error.toString()) }
+        )
+      }
+    }
+  }
+
+  override fun stopListening(promise: Promise) {
+    val session = listening.get()
+    if (session == null) {
+      promise.resolve(null)
+      return
+    }
+    session.stopped = true
+    // Runs after the session, so every event has been sent before the promise resolves.
+    engineThread.run("E_LISTEN", promise) { null }
+  }
+
+  override fun unload(promise: Promise) {
+    if (rejectIfListening(promise)) return
+    engineThread.run("E_UNLOAD", promise) {
+      engine?.unload()
+      null
+    }
+  }
+
+  private fun engine() = engine ?: TinyasrEngine(reactApplicationContext).also { engine = it }
+
+  private fun downloaded(name: String, sha256: String, language: String) = store.file(name, sha256).also {
+    check(it.exists()) {
+      "The model for \"$language\" is not downloaded. Call downloadModel(\"$language\") first."
+    }
+  }
+
+  private fun rejectIfListening(promise: Promise): Boolean {
+    if (listening.get() == null) return false
+    promise.reject("E_BUSY", "Already listening. Call stopListening() first.")
+    return true
   }
 
   override fun invalidate() {
+    listening.get()?.stopped = true
     engineThread.execute { engine?.unload() }
     engineThread.shutdown()
     downloadThread.shutdownNow()
@@ -73,13 +156,19 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
     execute {
       try {
         promise.resolve(block())
-      } catch (e: UnsatisfiedLinkError) {
-        promise.reject("E_UNSUPPORTED_DEVICE", "TinyASR needs a 64-bit device (arm64-v8a or x86_64).", e)
-      } catch (e: NoClassDefFoundError) { // thrown on later attempts, after the first failed load
-        promise.reject("E_UNSUPPORTED_DEVICE", "TinyASR needs a 64-bit device (arm64-v8a or x86_64).", e)
       } catch (e: Exception) {
-        promise.reject(code, e.message ?: e.toString(), e)
+        reject(promise, code, e)
+      } catch (e: LinkageError) {
+        reject(promise, code, e)
       }
+    }
+  }
+
+  private fun reject(promise: Promise, code: String, error: Throwable) {
+    if (error is LinkageError) { // the native library does not exist for this CPU
+      promise.reject("E_UNSUPPORTED_DEVICE", "TinyASR needs a 64-bit device (arm64-v8a or x86_64).", error)
+    } else {
+      promise.reject(code, error.message ?: error.toString(), error)
     }
   }
 

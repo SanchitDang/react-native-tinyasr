@@ -6,6 +6,8 @@ import {
   getDownloadSize,
   getSupportedLanguages,
   isModelDownloaded,
+  startListening,
+  stopListening,
   transcribe,
 } from '../index';
 import { MODELS, VAD } from '../models';
@@ -18,6 +20,10 @@ jest.mock('../NativeTinyasr', () => ({
     remove: jest.fn(),
     transcribe: jest.fn(),
     unload: jest.fn(),
+    startListening: jest.fn(),
+    stopListening: jest.fn(),
+    onSpeech: jest.fn(),
+    onListeningFailed: jest.fn(),
     onDownloadProgress: jest.fn(),
   },
 }));
@@ -127,5 +133,102 @@ describe('transcribe', () => {
       'unsupported language "xx"'
     );
     expect(native.transcribe).not.toHaveBeenCalled();
+  });
+});
+
+describe('listening', () => {
+  const word = (text: string, start: number, extra = {}) => ({
+    text,
+    start,
+    end: start + 0.5,
+    ...extra,
+  });
+  let speak: (...events: object[]) => void;
+  let fail: (message: string) => void;
+  const remove = jest.fn();
+
+  beforeEach(() => {
+    native.onSpeech.mockImplementation((callback) => {
+      speak = (...events) => callback({ events: JSON.stringify(events) });
+      return { remove };
+    });
+    native.onListeningFailed.mockImplementation((callback) => {
+      fail = (message) => callback({ message });
+      return { remove };
+    });
+  });
+
+  it('separates finished text from words that can still change', async () => {
+    const updates: string[] = [];
+    await startListening({
+      language: 'en',
+      onUpdate: ({ text, partial }) => updates.push(`${text}|${partial}`),
+    });
+    speak({
+      type: 'partial',
+      open: [word('Hello', 0)],
+      tail: [word('wor', 1)],
+    });
+    speak({ type: 'eou', at: 2, p: 0.9 });
+    speak(
+      { type: 'commit', words: [word('Hello', 0), word('world.', 1)] },
+      { type: 'partial', open: [], tail: [word('How', 3)] }
+    );
+    speak({
+      type: 'commit',
+      words: [word('How', 3), word('?', 4, { join: true })],
+    });
+    expect(updates).toEqual([
+      '|Hello wor',
+      '|Hello wor',
+      'Hello world.|How',
+      'Hello world. How?|',
+    ]);
+
+    // The last sentence arrives while stopping.
+    native.stopListening.mockImplementation(async () => {
+      speak({ type: 'commit', words: [word('Bye.', 6)] });
+    });
+    expect(await stopListening()).toEqual({
+      text: 'Hello world. How? Bye.',
+      words: [
+        word('Hello', 0),
+        word('world.', 1),
+        word('How', 3),
+        word('?', 4),
+        word('Bye.', 6),
+      ],
+    });
+    expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows one session at a time, and a new one after stopping', async () => {
+    const options = { language: 'en', onUpdate: () => {} };
+    await startListening(options);
+    await expect(startListening(options)).rejects.toThrow('already listening');
+    await stopListening();
+    await startListening(options);
+    await stopListening();
+    await expect(stopListening()).rejects.toThrow('not listening');
+  });
+
+  it('can start again after a failed start', async () => {
+    const options = { language: 'en', onUpdate: () => {} };
+    native.startListening.mockRejectedValueOnce(new Error('no microphone'));
+    await expect(startListening(options)).rejects.toThrow('no microphone');
+    expect(remove).toHaveBeenCalledTimes(2);
+    await startListening(options);
+    await stopListening();
+  });
+
+  it('reports an interruption and keeps the text', async () => {
+    const onError = jest.fn();
+    await startListening({ language: 'en', onUpdate: () => {}, onError });
+    speak({ type: 'commit', words: [word('Hello.', 0)] });
+    fail('A call took over the microphone.');
+    expect(onError).toHaveBeenCalledWith(
+      new Error('A call took over the microphone.')
+    );
+    expect((await stopListening()).text).toBe('Hello.');
   });
 });

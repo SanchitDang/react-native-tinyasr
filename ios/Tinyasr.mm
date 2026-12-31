@@ -1,7 +1,15 @@
 #import "Tinyasr.h"
 
 #import "TinyasrEngine.h"
+#import "TinyasrErrors.h"
+#import "TinyasrMicrophone.h"
 #import "TinyasrModelStore.h"
+
+static NSString *notDownloaded(NSString *language)
+{
+  return [NSString
+      stringWithFormat:@"The model for \"%@\" is not downloaded. Call downloadModel(\"%@\") first.", language, language];
+}
 
 @implementation Tinyasr {
   // TinyASR objects are not thread-safe, so everything that touches the engine runs on this one queue.
@@ -9,6 +17,8 @@
   dispatch_queue_t _downloadQueue;
   TinyasrEngine *_engine;
   TinyasrModelStore *_store;
+  // The current session, from startListening until its last event was sent. Guarded by @synchronized(self).
+  TinyasrMicrophone *_microphone;
 }
 
 - (instancetype)init
@@ -83,13 +93,12 @@
            resolve:(RCTPromiseResolveBlock)resolve
             reject:(RCTPromiseRejectBlock)reject
 {
+  if ([self rejectIfListening:reject]) {
+    return;
+  }
   dispatch_async(_engineQueue, ^{
     if (![self->_store hasFile:modelName sha256:modelSha256] || ![self->_store hasFile:vadName sha256:vadSha256]) {
-      reject(
-          @"E_TRANSCRIBE",
-          [NSString stringWithFormat:
-                        @"The model for \"%@\" is not downloaded. Call downloadModel(\"%@\") first.", language, language],
-          nil);
+      reject(@"E_TRANSCRIBE", notDownloaded(language), nil);
       return;
     }
     NSError *error;
@@ -106,8 +115,90 @@
   });
 }
 
+- (void)startListening:(NSString *)language
+             modelName:(NSString *)modelName
+           modelSha256:(NSString *)modelSha256
+               vadName:(NSString *)vadName
+             vadSha256:(NSString *)vadSha256
+               resolve:(RCTPromiseResolveBlock)resolve
+                reject:(RCTPromiseRejectBlock)reject
+{
+  TinyasrMicrophone *microphone = [TinyasrMicrophone new];
+  @synchronized(self) {
+    if ([self rejectIfListening:reject]) {
+      return;
+    }
+    _microphone = microphone;
+  }
+  // Occupies the engine queue until the session ends.
+  dispatch_async(_engineQueue, ^{
+    __block BOOL started = NO;
+    NSError *error;
+    if (![self->_store hasFile:modelName sha256:modelSha256] || ![self->_store hasFile:vadName sha256:vadSha256]) {
+      error = TinyasrError(notDownloaded(language));
+    } else {
+      error = [TinyasrMicrophone requestPermission];
+    }
+    if (error == nil) {
+      [self->_engine listen:microphone
+                      model:[self->_store pathForFile:modelName sha256:modelSha256]
+                        vad:[self->_store pathForFile:vadName sha256:vadSha256]
+                   language:language
+                  onStarted:^{
+                    started = YES;
+                    resolve(nil);
+                  }
+                   onEvents:^(NSString *events) {
+                     [self emitOnSpeech:@{@"events" : events}];
+                   }
+                      error:&error];
+    }
+    @synchronized(self) {
+      self->_microphone = nil;
+    }
+    if (!started) {
+      reject(@"E_LISTEN", error.localizedDescription, error);
+    } else if (microphone.failure != nil) {
+      [self emitOnListeningFailed:@{@"message" : microphone.failure.localizedDescription}];
+    }
+  });
+}
+
+- (void)stopListening:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  @synchronized(self) {
+    [_microphone stop];
+  }
+  // Runs after the session, so every event has been sent before the promise resolves.
+  dispatch_async(_engineQueue, ^{
+    resolve(nil);
+  });
+}
+
+- (BOOL)rejectIfListening:(RCTPromiseRejectBlock)reject
+{
+  @synchronized(self) {
+    if (_microphone == nil) {
+      return NO;
+    }
+  }
+  reject(@"E_BUSY", @"Already listening. Call stopListening() first.", nil);
+  return YES;
+}
+
+/// React Native calls this when the app reloads.
+- (void)invalidate
+{
+  @synchronized(self) {
+    [_microphone stop];
+  }
+}
+
 - (void)unload:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
+  if ([self rejectIfListening:reject]) {
+    return;
+  }
   dispatch_async(_engineQueue, ^{
     [self->_engine unload];
     resolve(nil);

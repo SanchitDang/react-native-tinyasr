@@ -29,6 +29,42 @@ internal class TinyasrEngine(context: Context) {
     }
   }
 
+  /**
+   * Transcribes the microphone until [isStopped] returns true. [onEvents] gets JSON arrays of TinyASR events.
+   * If the microphone fails, the last sentence is still delivered before the exception is thrown.
+   */
+  fun listen(
+    model: File,
+    vad: File,
+    language: String,
+    isStopped: () -> Boolean,
+    onStarted: () -> Unit,
+    onEvents: (String) -> Unit
+  ) {
+    load(model, vad)
+    val session = TinyasrNative.startSession(models, language)
+    val microphone = Microphone()
+    fun push(count: Int) {
+      if (count == 0) return
+      val events = TinyasrNative.pushSession(session, microphone.samples, count)?.toString(Charsets.UTF_8)
+      if (events != null && events != "[]") onEvents(events)
+    }
+    try {
+      microphone.start()
+      onStarted()
+      try {
+        while (!isStopped()) push(microphone.read())
+        push(microphone.readReady())
+        microphone.stop()
+      } finally {
+        TinyasrNative.finishSession(session)?.let { onEvents(it.toString(Charsets.UTF_8)) }
+      }
+    } finally {
+      microphone.release()
+      TinyasrNative.freeSession(session)
+    }
+  }
+
   fun unload() {
     if (models != 0L) TinyasrNative.freeModels(models)
     models = 0L

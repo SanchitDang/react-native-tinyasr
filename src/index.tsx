@@ -1,4 +1,5 @@
 import NativeTinyasr from './NativeTinyasr';
+import { requestMicrophone } from './permission';
 import { MODELS, VAD, modelUrl, type SpeechModel } from './models';
 
 export type Word = {
@@ -26,7 +27,29 @@ export type TranscribeOptions = {
   language: string;
 };
 
+export type LiveTranscript = Transcript & {
+  /** The words being spoken now. They can still change, and are not part of `text` yet. */
+  partial: string;
+};
+
+export type ListenOptions = {
+  /** One of `getSupportedLanguages()`, for example `en` or `hi`. */
+  language: string;
+  /** Called whenever the text changes. */
+  onUpdate: (transcript: LiveTranscript) => void;
+  /**
+   * Called if listening ends by itself, for example because of a phone call on iOS.
+   * `stopListening()` still returns what was heard.
+   */
+  onError?: (error: Error) => void;
+};
+
 type NativeWord = Word & { join?: boolean };
+
+type SpeechEvent =
+  | { type: 'commit' | 'replace'; words: NativeWord[] }
+  | { type: 'partial'; open: NativeWord[]; tail: NativeWord[] }
+  | { type: 'eou' };
 
 function native() {
   if (NativeTinyasr == null) {
@@ -49,6 +72,21 @@ function modelFor(language: string): SpeechModel {
   }
   return model;
 }
+
+/** Adds words to a text. Languages such as Chinese are written without spaces: their words have `join`. */
+function append(text: string, words: NativeWord[]): string {
+  return words.reduce(
+    (all, word) =>
+      all === '' || word.join ? all + word.text : `${all} ${word.text}`,
+    text
+  );
+}
+
+const toWord = ({ text, start, end }: NativeWord): Word => ({
+  text,
+  start,
+  end,
+});
 
 /** Language codes that can be passed to the other functions. */
 export function getSupportedLanguages(): string[] {
@@ -124,18 +162,88 @@ export async function transcribe(
     VAD.sha256
   );
   const nativeWords: NativeWord[] = JSON.parse(json);
-  let text = '';
-  for (const word of nativeWords) {
-    text += text === '' || word.join ? word.text : ` ${word.text}`;
+  return { text: append('', nativeWords), words: nativeWords.map(toWord) };
+}
+
+let live: { transcript: Transcript; end: () => void } | undefined;
+
+/**
+ * Transcribes the microphone until `stopListening()` is called. Asks for permission to record if needed.
+ * Only one session can run at a time.
+ */
+export async function startListening({
+  language,
+  onUpdate,
+  onError,
+}: ListenOptions): Promise<void> {
+  const model = modelFor(language);
+  const module = native();
+  if (live != null) {
+    throw new Error(
+      'react-native-tinyasr: already listening. Call stopListening() first.'
+    );
   }
-  return {
-    text,
-    words: nativeWords.map(({ text: t, start, end }) => ({
-      text: t,
-      start,
-      end,
-    })),
+  const session = {
+    transcript: { text: '', words: [] as Word[] },
+    end: () => subscriptions.forEach((s) => s.remove()),
   };
+  let partial = '';
+  const subscriptions = [
+    module.onSpeech(({ events }) => {
+      for (const event of JSON.parse(events) as SpeechEvent[]) {
+        if (event.type === 'commit') {
+          const { text, words } = session.transcript;
+          session.transcript = {
+            text: append(text, event.words),
+            words: [...words, ...event.words.map(toWord)],
+          };
+          partial = '';
+        } else if (event.type === 'replace') {
+          session.transcript = {
+            text: append('', event.words),
+            words: event.words.map(toWord),
+          };
+        } else if (event.type === 'partial') {
+          partial = append('', [...event.open, ...event.tail]);
+        }
+      }
+      onUpdate({ ...session.transcript, partial });
+    }),
+    module.onListeningFailed(({ message }) => {
+      session.end();
+      onError?.(new Error(message));
+    }),
+  ];
+  live = session;
+  try {
+    await requestMicrophone();
+    await module.startListening(
+      language,
+      model.name,
+      model.sha256,
+      VAD.name,
+      VAD.sha256
+    );
+  } catch (error) {
+    session.end();
+    live = undefined;
+    throw error;
+  }
+}
+
+/** Stops the microphone and returns everything that was said since `startListening()`. */
+export async function stopListening(): Promise<Transcript> {
+  const session = live;
+  if (session == null) {
+    throw new Error('react-native-tinyasr: not listening.');
+  }
+  try {
+    await native().stopListening();
+  } finally {
+    session.end();
+    live = undefined;
+  }
+  return session.transcript;
 }
 
 /** Frees the memory held by the loaded model. The next transcription loads it again. */
