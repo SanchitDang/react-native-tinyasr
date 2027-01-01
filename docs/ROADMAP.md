@@ -26,7 +26,7 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [x] Example app builds for real iPhones
 - [x] iOS build passes in CI
 - [x] Published on npm
-- [x] Installed from npm into an Expo app on iOS with `expo prebuild` (SDK 58, simulator)
+- [x] Installed from npm into an Expo app on iOS with `expo prebuild` (SDK 58, simulator and iPhone 11)
 - [x] Tested on a real iPhone (iPhone 11), with speed and memory use recorded in the README
 
 ## Phase 3: Live microphone, Android and iOS (0.3.x)
