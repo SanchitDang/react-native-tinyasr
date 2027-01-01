@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Demo recording in the README. The code is the same as in 0.4.0.
+
 ## 0.4.0
 
 - `terms`: names and other words to expect, for `transcribe` and `startListening`.
