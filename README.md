@@ -6,9 +6,14 @@
 Offline speech-to-text for React Native. Audio files and live speech are transcribed on the phone, with word timestamps, using
 [TinyASR](https://github.com/dkaraush/tinyasr).
 
+<a href="https://github.com/SanchitDang/react-native-tinyasr/blob/main/docs/media/offline-demo.mp4"><img src="https://raw.githubusercontent.com/SanchitDang/react-native-tinyasr/main/docs/media/offline-demo.gif" width="300" alt="The example app on a phone in airplane mode. Text appears while a voice speaks."></a>
+
+Live transcription on a Micromax E7533, a budget Android phone, in airplane mode with Wi-Fi off. The speaker is a computer
+voice played aloud next to the phone. [Watch it with sound](https://github.com/SanchitDang/react-native-tinyasr/blob/main/docs/media/offline-demo.mp4).
+
 This is an unofficial package. It is not made or endorsed by Telegram or the TinyASR authors.
 
-> **Early release.** Live microphone transcription is new. It has been tested on a Micromax E7533 and an iPhone 11. See the
+> **Early release.** So far it has been tested on two phones, a Micromax E7533 and an iPhone 11. See the
 > [roadmap](docs/ROADMAP.md) for what comes next.
 
 - **Private:** audio never leaves the device. The network is used only to download a model.

@@ -37,8 +37,8 @@ Tick an item only after checking that it works. Start with the first phase that 
 - [x] Clear error when microphone permission is refused on Android
 - [x] Real speech transcribed on an iPhone (iPhone 11)
 - [ ] Interruptions, such as a phone call, checked on both platforms
-- [x] Cancel a running transcription or download, checked on an Android emulator and an iOS simulator
-- [x] Progress for long files, checked with a 10-minute WAV and M4A on the same two
+- [x] Cancel a running transcription or download, checked on an iPhone 11 and a Micromax E7533
+- [x] Progress for long files, checked with a 10-minute WAV and M4A on the same two phones
 - [x] Names and terms to expect (`terms`), checked with a recording on an iPhone 11 and a Micromax E7533
 - [ ] `terms` checked with live speech on a phone
 - [ ] Optional paragraphs (`tinypar`)
@@ -47,7 +47,7 @@ Tick an item only after checking that it works. Start with the first phase that 
 
 ## Phase 4: Stable release (1.0)
 
-- [ ] Demo video in airplane mode in the README
+- [x] Demo video in airplane mode in the README
 - [ ] Benchmarks on several named phones
 - [ ] Automated releases with npm provenance
 - [ ] Error codes documented
