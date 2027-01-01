@@ -57,6 +57,25 @@ const { text, words } = await transcribe('file:///path/to/audio.m4a', {
 `transcribe` takes a file path or a `file://` URI. On Android it also takes `content://` and `android.resource://` URIs.
 The audio can be in any format the system can decode, such as WAV, M4A and MP3.
 
+### Progress and cancelling
+
+```ts
+const controller = new AbortController();
+
+const { text } = await transcribe(uri, {
+  language: 'en',
+  onProgress: (progress) => console.log(`${Math.round(100 * progress)}%`),
+  signal: controller.signal,
+});
+
+// From a Cancel button:
+controller.abort();
+```
+
+After `abort()`, the promise is rejected with an error whose `name` is `AbortError`, and the phone stops working on it.
+Downloads can be cancelled too: `downloadModel('en', onProgress, controller.signal)`. A cancelled download starts again
+from the beginning.
+
 ### Names and terms
 
 Unusual names are often misspelled. List the ones you expect, and TinyASR will favor them:
@@ -123,9 +142,9 @@ Keep the app open while listening. Recording in the background isn't supported.
 | `getSupportedLanguages()` | Lists the language codes you can use |
 | `getDownloadSize(language)` | Download size in bytes |
 | `isModelDownloaded(language)` | Checks whether the language is ready to use offline |
-| `downloadModel(language, onProgress?)` | Downloads the model and verifies its checksum |
+| `downloadModel(language, onProgress?, signal?)` | Downloads the model and verifies its checksum |
 | `deleteModel(language)` | Deletes the model. Languages that share it are removed too |
-| `transcribe(source, { language, terms? })` | Returns `{ text, words }` |
+| `transcribe(source, { language, terms?, onProgress?, signal? })` | Returns `{ text, words }` |
 | `startListening({ language, terms?, onUpdate, onError? })` | Transcribes the microphone until you stop it. One session at a time |
 | `stopListening()` | Stops the microphone and returns `{ text, words }` for the whole session |
 | `unload()` | Frees the memory used by the loaded model |

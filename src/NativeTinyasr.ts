@@ -10,6 +10,12 @@ export type NativeDownloadProgress = {
   total: number;
 };
 
+export type NativeTranscribeProgress = {
+  id: number;
+  /** From 0 to 1. */
+  progress: number;
+};
+
 export type NativeSpeechEvents = {
   /** A JSON array of TinyASR events. */
   events: string;
@@ -21,9 +27,15 @@ export type NativeListeningFailure = {
 
 export interface Spec extends TurboModule {
   isDownloaded(name: string, sha256: string): Promise<boolean>;
-  download(name: string, url: string, sha256: string): Promise<void>;
+  download(
+    id: number,
+    name: string,
+    url: string,
+    sha256: string
+  ): Promise<void>;
   remove(name: string, sha256: string): Promise<void>;
   transcribe(
+    id: number,
     source: string,
     language: string,
     /** Terms to expect, separated by " . ", or an empty string. */
@@ -33,6 +45,8 @@ export interface Spec extends TurboModule {
     vadName: string,
     vadSha256: string
   ): Promise<string>;
+  /** Stops the download or transcription that was started with this id. */
+  cancel(id: number): void;
   startListening(
     language: string,
     /** Terms to expect, separated by " . ", or an empty string. */
@@ -46,6 +60,7 @@ export interface Spec extends TurboModule {
   stopListening(): Promise<void>;
   unload(): Promise<void>;
   readonly onDownloadProgress: CodegenTypes.EventEmitter<NativeDownloadProgress>;
+  readonly onTranscribeProgress: CodegenTypes.EventEmitter<NativeTranscribeProgress>;
   readonly onSpeech: CodegenTypes.EventEmitter<NativeSpeechEvents>;
   readonly onListeningFailed: CodegenTypes.EventEmitter<NativeListeningFailure>;
 }

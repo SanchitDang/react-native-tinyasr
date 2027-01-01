@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import java.util.zip.GZIPInputStream
 
 /** Downloads, verifies and stores model files in app-private storage that is not backed up. */
@@ -15,14 +16,21 @@ internal class ModelStore(context: Context) {
   /** The checksum is part of the name, so a new model version never reuses an old file. */
   fun file(name: String, sha256: String) = File(directory, "$name-${sha256.take(12)}")
 
-  fun download(name: String, url: String, sha256: String, onProgress: (Long, Long) -> Unit) {
+  /** Throws a CancellationException soon after [isCancelled] starts to return true. */
+  fun download(
+    name: String,
+    url: String,
+    sha256: String,
+    isCancelled: () -> Boolean,
+    onProgress: (Long, Long) -> Unit
+  ) {
     val target = file(name, sha256)
     if (target.exists()) return
     directory.mkdirs()
     val archive = File(directory, "${target.name}.gz.part")
     val unpacked = File(directory, "${target.name}.part")
     try {
-      val actual = fetch(url, archive, onProgress)
+      val actual = fetch(url, archive, isCancelled, onProgress)
       if (actual != sha256) throw IOException("Checksum mismatch for $name: expected $sha256, got $actual")
       GZIPInputStream(archive.inputStream().buffered()).use { input ->
         unpacked.outputStream().use { input.copyTo(it) }
@@ -34,7 +42,12 @@ internal class ModelStore(context: Context) {
     }
   }
 
-  private fun fetch(url: String, target: File, onProgress: (Long, Long) -> Unit): String {
+  private fun fetch(
+    url: String,
+    target: File,
+    isCancelled: () -> Boolean,
+    onProgress: (Long, Long) -> Unit
+  ): String {
     val connection = URL(url).openConnection() as HttpURLConnection
     connection.connectTimeout = 15_000
     connection.readTimeout = 30_000
@@ -54,6 +67,7 @@ internal class ModelStore(context: Context) {
           while (true) {
             val count = input.read(buffer)
             if (count < 0) break
+            if (isCancelled()) throw CancellationException("Cancelled")
             output.write(buffer, 0, count)
             digest.update(buffer, 0, count)
             received += count

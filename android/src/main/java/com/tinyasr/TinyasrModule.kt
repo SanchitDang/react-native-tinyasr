@@ -3,6 +3,8 @@ package com.tinyasr
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
@@ -20,6 +22,10 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
   /** The current microphone session, from startListening until its last event was sent. */
   private val listening = AtomicReference<Listening?>(null)
 
+  /** Ids of downloads and transcriptions that must stop. */
+  private val cancelled = ConcurrentHashMap.newKeySet<Double>()
+  @Volatile private var closed = false
+
   private class Listening {
     @Volatile var stopped = false
   }
@@ -27,9 +33,9 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
   override fun isDownloaded(name: String, sha256: String, promise: Promise) =
     downloadThread.run("E_STORAGE", promise) { store.file(name, sha256).exists() }
 
-  override fun download(name: String, url: String, sha256: String, promise: Promise) =
-    downloadThread.run("E_DOWNLOAD", promise) {
-      store.download(name, url, sha256) { received, total ->
+  override fun download(id: Double, name: String, url: String, sha256: String, promise: Promise) =
+    downloadThread.runCancellable(id, "E_DOWNLOAD", promise) {
+      store.download(name, url, sha256, { isCancelled(id) }) { received, total ->
         emitOnDownloadProgress(
           Arguments.createMap().apply {
             putString("name", name)
@@ -48,6 +54,7 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
     }
 
   override fun transcribe(
+    id: Double,
     source: String,
     language: String,
     terms: String,
@@ -58,12 +65,25 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
     promise: Promise
   ) {
     if (rejectIfListening(promise)) return
-    engineThread.run("E_TRANSCRIBE", promise) {
+    engineThread.runCancellable(id, "E_TRANSCRIBE", promise) {
       val model = downloaded(modelName, modelSha256, language)
       val vad = downloaded(vadName, vadSha256, language)
-      engine().transcribe(source, model, vad, language, terms)
+      engine().transcribe(source, model, vad, language, terms, { isCancelled(id) }) { progress ->
+        emitOnTranscribeProgress(
+          Arguments.createMap().apply {
+            putDouble("id", id)
+            putDouble("progress", progress)
+          }
+        )
+      }
     }
   }
+
+  override fun cancel(id: Double) {
+    cancelled.add(id)
+  }
+
+  private fun isCancelled(id: Double) = closed || id in cancelled
 
   override fun startListening(
     language: String,
@@ -148,12 +168,23 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
   }
 
   override fun invalidate() {
+    closed = true
     listening.get()?.stopped = true
     engineThread.execute { engine?.unload() }
     engineThread.shutdown()
     downloadThread.shutdownNow()
     super.invalidate()
   }
+
+  private fun ExecutorService.runCancellable(id: Double, code: String, promise: Promise, block: () -> Any?) =
+    run(code, promise) {
+      try {
+        if (isCancelled(id)) throw CancellationException("Cancelled")
+        block()
+      } finally {
+        cancelled.remove(id)
+      }
+    }
 
   private fun ExecutorService.run(code: String, promise: Promise, block: () -> Any?) {
     execute {
@@ -171,7 +202,7 @@ class TinyasrModule(reactContext: ReactApplicationContext) :
     if (error is LinkageError) { // the native library does not exist for this CPU
       promise.reject("E_UNSUPPORTED_DEVICE", "TinyASR needs a 64-bit device (arm64-v8a or x86_64).", error)
     } else {
-      promise.reject(code, error.message ?: error.toString(), error)
+      promise.reject(if (error is CancellationException) "E_CANCELLED" else code, error.message ?: error.toString(), error)
     }
   }
 

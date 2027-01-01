@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - `terms`: names and other words to expect, for `transcribe` and `startListening`.
+- `onProgress` for `transcribe`.
+- `signal`, to cancel `transcribe` and `downloadModel` with an `AbortController`.
+- Reloading the app stops a transcription or download that is still running.
 
 ## 0.3.0
 

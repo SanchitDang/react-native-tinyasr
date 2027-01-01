@@ -88,6 +88,7 @@
 - (BOOL)download:(NSString *)name
              url:(NSString *)url
           sha256:(NSString *)sha256
+     isCancelled:(BOOL (^)(void))isCancelled
       onProgress:(void (^)(int64_t, int64_t))onProgress
            error:(NSError **)error
 {
@@ -103,7 +104,7 @@
   NSString *target = [self pathForFile:name sha256:sha256];
   NSString *archive = [target stringByAppendingString:@".gz.part"];
   NSString *unpacked = [target stringByAppendingString:@".part"];
-  BOOL ok = [self fetch:url to:archive onProgress:onProgress error:error] &&
+  BOOL ok = [self fetch:url to:archive isCancelled:isCancelled onProgress:onProgress error:error] &&
       [self unpack:archive to:unpacked name:name sha256:sha256 error:error] &&
       [files moveItemAtPath:unpacked toPath:target error:error];
   [files removeItemAtPath:archive error:nil];
@@ -113,6 +114,7 @@
 
 - (BOOL)fetch:(NSString *)url
            to:(NSString *)target
+  isCancelled:(BOOL (^)(void))isCancelled
    onProgress:(void (^)(int64_t, int64_t))onProgress
         error:(NSError **)error
 {
@@ -127,9 +129,20 @@
   NSURLSession *session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration
                                                         delegate:download
                                                    delegateQueue:nil];
-  [[session downloadTaskWithRequest:request] resume];
-  dispatch_semaphore_wait(download.done, DISPATCH_TIME_FOREVER);
+  NSURLSessionTask *task = [session downloadTaskWithRequest:request];
+  [task resume];
+  BOOL cancelled = NO;
+  while (dispatch_semaphore_wait(download.done, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC)) != 0) {
+    if (!cancelled && isCancelled()) {
+      cancelled = YES;
+      [task cancel];
+    }
+  }
   [session finishTasksAndInvalidate];
+  if (cancelled) {
+    *error = TinyasrError(kTinyasrCancelled);
+    return NO;
+  }
   if (download.error != nil) {
     *error = download.error;
     return NO;

@@ -17,6 +17,8 @@ jest.mock('../NativeTinyasr', () => ({
   default: {
     isDownloaded: jest.fn(),
     download: jest.fn(),
+    cancel: jest.fn(),
+    onTranscribeProgress: jest.fn(),
     remove: jest.fn(),
     transcribe: jest.fn(),
     unload: jest.fn(),
@@ -56,7 +58,7 @@ describe('downloadModel', () => {
       listener = callback as typeof listener;
       return { remove };
     });
-    native.download.mockImplementation(async (name) => {
+    native.download.mockImplementation(async (_id, name) => {
       listener({ name: 'another-model', received: 999, total: 999 });
       listener({ name, received: 10, total: 100 });
     });
@@ -64,7 +66,7 @@ describe('downloadModel', () => {
     await downloadModel('en', onProgress);
 
     const total = getDownloadSize('en');
-    expect(native.download.mock.calls.map(([name]) => name)).toEqual([
+    expect(native.download.mock.calls.map(([, name]) => name)).toEqual([
       'silero_vad.onnx',
       'en-es-it-pt.tzf',
     ]);
@@ -127,7 +129,7 @@ describe('transcribe', () => {
       language: 'en',
       terms: ['Jose Ramirez', 'Figma'],
     });
-    expect(native.transcribe.mock.calls.map((call) => call[2])).toEqual([
+    expect(native.transcribe.mock.calls.map((call) => call[3])).toEqual([
       '',
       'Jose Ramirez . Figma',
     ]);
@@ -146,6 +148,72 @@ describe('transcribe', () => {
       'unsupported language "xx"'
     );
     expect(native.transcribe).not.toHaveBeenCalled();
+  });
+});
+
+describe('progress and cancelling', () => {
+  const never = () => new Promise<never>(() => {});
+
+  it('reports only the progress of its own transcription', async () => {
+    let report: (id: number, progress: number) => void = () => {};
+    const remove = jest.fn();
+    native.onTranscribeProgress.mockImplementation((callback) => {
+      report = (id, progress) => callback({ id, progress });
+      return { remove };
+    });
+    native.transcribe.mockImplementation(async (id) => {
+      report(id, 0.5);
+      report(id + 1, 0.9);
+      report(id, 1);
+      return '[]';
+    });
+    const progress: number[] = [];
+    await transcribe('/a.wav', {
+      language: 'en',
+      onProgress: (value) => progress.push(value),
+    });
+    expect(progress).toEqual([0.5, 1]);
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a transcription at once, even if it has not started', async () => {
+    native.transcribe.mockImplementation(never);
+    const controller = new AbortController();
+    const result = transcribe('/a.wav', {
+      language: 'en',
+      signal: controller.signal,
+    });
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    const id = native.transcribe.mock.calls[0]?.[0];
+    expect(native.cancel.mock.calls).toEqual([[id]]);
+  });
+
+  it('cancels a download and does not start the next file', async () => {
+    native.download.mockImplementation(never);
+    const controller = new AbortController();
+    const result = downloadModel('en', undefined, controller.signal);
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    expect(native.download).toHaveBeenCalledTimes(1);
+    expect(native.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing if the signal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      transcribe('/a.wav', { language: 'en', signal: controller.signal })
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(native.transcribe).not.toHaveBeenCalled();
+  });
+
+  it('ignores an abort after the work is done', async () => {
+    native.transcribe.mockResolvedValue('[]');
+    const controller = new AbortController();
+    await transcribe('/a.wav', { language: 'en', signal: controller.signal });
+    controller.abort();
+    expect(native.cancel).not.toHaveBeenCalled();
   });
 });
 

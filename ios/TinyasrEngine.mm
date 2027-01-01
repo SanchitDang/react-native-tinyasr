@@ -28,9 +28,13 @@ static double monotonicSeconds()
 }
 
 /// Appends the words of every ready piece, joining the pieces' JSON arrays into one.
-static void drain(tinyasr_file *file, NSMutableString *words)
+static void drain(tinyasr_file *file, NSMutableString *words, BOOL (^isCancelled)(void))
 {
-  while (const char *piece = tinyasr_file_next(file)) {
+  while (!isCancelled()) {
+    const char *piece = tinyasr_file_next(file);
+    if (piece == nullptr) {
+      return;
+    }
     NSString *json = [@(piece) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (json.length <= 2) {
       continue;
@@ -64,6 +68,8 @@ static void drain(tinyasr_file *file, NSMutableString *words)
                      vad:(NSString *)vadPath
                 language:(NSString *)language
                    terms:(NSString *)terms
+             isCancelled:(BOOL (^)(void))isCancelled
+              onProgress:(void (^)(double))onProgress
                    error:(NSError **)error
 {
   if (![self load:modelPath vad:vadPath error:error]) {
@@ -82,8 +88,11 @@ static void drain(tinyasr_file *file, NSMutableString *words)
   tinyasr_file_set_context(file, terms.UTF8String, nullptr, nullptr, 0);
 
   NSMutableString *words = [NSMutableString stringWithString:@"["];
+  const double duration = CMTimeGetSeconds(reader.asset.duration); // NaN if unknown
+  size_t samples = 0;
+  int percent = 0;
   std::vector<float> pending;
-  while (true) {
+  while (!isCancelled()) {
     @autoreleasepool {
       CMSampleBufferRef sample = [reader.outputs.firstObject copyNextSampleBuffer];
       if (sample == nullptr) {
@@ -100,23 +109,35 @@ static void drain(tinyasr_file *file, NSMutableString *words)
       // About a second at a time: TinyASR gains nothing from smaller pieces.
       if (pending.size() >= kSampleRate) {
         tinyasr_file_push(file, pending.data(), pending.size());
+        samples += pending.size();
         pending.clear();
-        drain(file, words);
+        drain(file, words, isCancelled);
+        const double progress = duration > 0 ? MIN(1, samples / (kSampleRate * duration)) : 0;
+        if ((int)(progress * 100) > percent) {
+          percent = (int)(progress * 100);
+          onProgress(progress);
+        }
       }
     }
   }
 
   NSString *result;
-  if (reader.status == AVAssetReaderStatusCompleted) {
+  if (isCancelled()) {
+    [reader cancelReading];
+  } else if (reader.status == AVAssetReaderStatusCompleted) {
     tinyasr_file_push(file, pending.data(), pending.size());
     tinyasr_file_finish(file);
-    drain(file, words);
+    drain(file, words, isCancelled);
     [words appendString:@"]"];
     result = words;
   } else {
     *error = reader.error ?: TinyasrError([NSString stringWithFormat:@"Could not decode %@", source]);
   }
   tinyasr_file_free(file);
+  if (isCancelled()) {
+    *error = TinyasrError(kTinyasrCancelled);
+    return nil;
+  }
   return result;
 }
 

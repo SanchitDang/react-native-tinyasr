@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   ScrollView,
@@ -36,6 +36,27 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
   const [names, setNames] = useState('');
   const terms = names.split(',').map((name) => name.trim());
 
+  const job = useRef<AbortController>(undefined);
+  const [cancellable, setCancellable] = useState(false);
+
+  /** Runs a task that the Cancel button can stop. */
+  const runCancellable = (task: (signal: AbortSignal) => Promise<string>) =>
+    run(async () => {
+      const controller = new AbortController();
+      job.current = controller;
+      setCancellable(true);
+      try {
+        return await task(controller.signal);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return 'Cancelled';
+        }
+        throw error;
+      } finally {
+        setCancellable(false);
+      }
+    });
+
   const run = async (task: () => Promise<string>) => {
     setBusy(true);
     try {
@@ -56,19 +77,31 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
   }, []);
 
   const download = () =>
-    run(async () => {
-      await downloadModel(LANGUAGE, ({ received, total }) =>
-        setStatus(`Downloading ${Math.round((100 * received) / total)}%`)
+    runCancellable(async (signal) => {
+      await downloadModel(
+        LANGUAGE,
+        ({ received, total }) =>
+          setStatus(`Downloading ${Math.round((100 * received) / total)}%`),
+        signal
       );
       setReady(true);
       return 'Model ready';
     });
 
   const start = () =>
-    run(async () => {
+    runCancellable(async (signal) => {
       setStatus('Transcribing…');
       const began = Date.now();
-      setTranscript(await transcribe(sample, { language: LANGUAGE, terms }));
+      const onProgress = (progress: number) =>
+        setStatus(`Transcribing ${Math.round(100 * progress)}%`);
+      setTranscript(
+        await transcribe(sample, {
+          language: LANGUAGE,
+          terms,
+          onProgress,
+          signal,
+        })
+      );
       return `Done in ${Date.now() - began} ms`;
     });
 
@@ -129,6 +162,11 @@ export default function App({ sample = ANDROID_SAMPLE }: Props) {
         title="Transcribe sample"
         onPress={start}
         disabled={busy || !ready || listening}
+      />
+      <Button
+        title="Cancel"
+        onPress={() => job.current?.abort()}
+        disabled={!cancellable}
       />
       <Button
         title={listening ? 'Stop listening' : 'Start listening'}

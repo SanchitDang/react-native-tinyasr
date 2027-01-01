@@ -25,6 +25,8 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 ## Rules
 
 - `src/NativeTinyasr.ts` is the contract. When it changes, update `TinyasrModule.kt` and `Tinyasr.mm` too.
+- After changing that file, run `yarn example react-native spm` before building for iOS. Otherwise Xcode can use old
+  bindings, and the build or the first native call fails.
 - Call the TinyASR engine only from `engineThread` (Android) or `_engineQueue` (iOS).
 - Don't edit `.native/`, `jniLibs/` or `TinyasrCore.xcframework`. They are generated and not in git.
 - Don't commit models or audio of real people without permission.

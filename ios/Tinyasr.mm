@@ -19,6 +19,9 @@ static NSString *notDownloaded(NSString *language)
   TinyasrModelStore *_store;
   // The current session, from startListening until its last event was sent. Guarded by @synchronized(self).
   TinyasrMicrophone *_microphone;
+  // Ids of downloads and transcriptions that must stop. Guarded by @synchronized(self), like _closed.
+  NSMutableSet<NSNumber *> *_cancelled;
+  BOOL _closed;
 }
 
 - (instancetype)init
@@ -30,6 +33,7 @@ static NSString *notDownloaded(NSString *language)
     _downloadQueue = dispatch_queue_create(
         "com.tinyasr.download", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
     _engine = [TinyasrEngine new];
+    _cancelled = [NSMutableSet new];
     _store = [TinyasrModelStore new];
   }
   return self;
@@ -45,7 +49,8 @@ static NSString *notDownloaded(NSString *language)
   });
 }
 
-- (void)download:(NSString *)name
+- (void)download:(double)job
+            name:(NSString *)name
              url:(NSString *)url
           sha256:(NSString *)sha256
          resolve:(RCTPromiseResolveBlock)resolve
@@ -57,6 +62,9 @@ static NSString *notDownloaded(NSString *language)
     BOOL ok = [self->_store download:name
                                  url:url
                               sha256:sha256
+                         isCancelled:^BOOL {
+                           return [self isCancelled:job];
+                         }
                           onProgress:^(int64_t received, int64_t total) {
                             [weakSelf emitOnDownloadProgress:@{
                               @"name" : name,
@@ -68,8 +76,9 @@ static NSString *notDownloaded(NSString *language)
     if (ok) {
       resolve(nil);
     } else {
-      reject(@"E_DOWNLOAD", error.localizedDescription, error);
+      [self reject:reject job:job code:@"E_DOWNLOAD" error:error];
     }
+    [self forget:job];
   });
 }
 
@@ -84,7 +93,8 @@ static NSString *notDownloaded(NSString *language)
   });
 }
 
-- (void)transcribe:(NSString *)source
+- (void)transcribe:(double)job
+            source:(NSString *)source
           language:(NSString *)language
              terms:(NSString *)terms
          modelName:(NSString *)modelName
@@ -108,13 +118,50 @@ static NSString *notDownloaded(NSString *language)
                                             vad:[self->_store pathForFile:vadName sha256:vadSha256]
                                        language:language
                                           terms:terms
+                                    isCancelled:^BOOL {
+                                      return [self isCancelled:job];
+                                    }
+                                     onProgress:^(double progress) {
+                                       [self emitOnTranscribeProgress:@{@"id" : @(job), @"progress" : @(progress)}];
+                                     }
                                           error:&error];
     if (words != nil) {
       resolve(words);
     } else {
-      reject(@"E_TRANSCRIBE", error.localizedDescription, error);
+      [self reject:reject job:job code:@"E_TRANSCRIBE" error:error];
     }
+    [self forget:job];
   });
+}
+
+- (void)cancel:(double)job
+{
+  @synchronized(self) {
+    [_cancelled addObject:@(job)];
+  }
+}
+
+- (BOOL)isCancelled:(double)job
+{
+  @synchronized(self) {
+    return _closed || [_cancelled containsObject:@(job)];
+  }
+}
+
+- (void)forget:(double)job
+{
+  @synchronized(self) {
+    [_cancelled removeObject:@(job)];
+  }
+}
+
+- (void)reject:(RCTPromiseRejectBlock)reject job:(double)job code:(NSString *)code error:(NSError *)error
+{
+  if ([self isCancelled:job]) {
+    reject(@"E_CANCELLED", kTinyasrCancelled, nil);
+  } else {
+    reject(code, error.localizedDescription, error);
+  }
 }
 
 - (void)startListening:(NSString *)language
@@ -194,6 +241,7 @@ static NSString *notDownloaded(NSString *language)
 - (void)invalidate
 {
   @synchronized(self) {
+    _closed = YES;
     [_microphone stop];
   }
 }

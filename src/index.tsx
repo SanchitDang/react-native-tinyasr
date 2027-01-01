@@ -22,7 +22,7 @@ export type DownloadProgress = {
   total: number;
 };
 
-export type TranscribeOptions = {
+type RecognitionOptions = {
   /** One of `getSupportedLanguages()`, for example `en` or `hi`. */
   language: string;
   /**
@@ -32,12 +32,19 @@ export type TranscribeOptions = {
   terms?: string[];
 };
 
+export type TranscribeOptions = RecognitionOptions & {
+  /** Called with a number from 0 to 1. If the length of the audio is unknown, only 1 is reported, at the end. */
+  onProgress?: (progress: number) => void;
+  /** Aborting it stops the transcription. The promise is then rejected with an error named `AbortError`. */
+  signal?: AbortSignal;
+};
+
 export type LiveTranscript = Transcript & {
   /** The words being spoken now. They can still change, and are not part of `text` yet. */
   partial: string;
 };
 
-export type ListenOptions = TranscribeOptions & {
+export type ListenOptions = RecognitionOptions & {
   /** Called whenever the text changes. */
   onUpdate: (transcript: LiveTranscript) => void;
   /**
@@ -74,6 +81,38 @@ function modelFor(language: string): SpeechModel {
     );
   }
   return model;
+}
+
+let lastId = 0;
+
+/** Runs native work that stops when the signal is aborted. Rejects at once, even if the work is still in a queue. */
+function abortable<T>(
+  signal: AbortSignal | undefined,
+  work: (id: number) => Promise<T>
+): Promise<T> {
+  const id = ++lastId;
+  if (signal == null) {
+    return work(id);
+  }
+  return new Promise<T>((resolve, reject) => {
+    const rejectAborted = () => {
+      const error = new Error('react-native-tinyasr: aborted.');
+      error.name = 'AbortError';
+      reject(error);
+    };
+    if (signal.aborted) {
+      rejectAborted();
+      return;
+    }
+    const abort = () => {
+      native().cancel(id);
+      rejectAborted();
+    };
+    signal.addEventListener('abort', abort);
+    work(id)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', abort));
+  });
 }
 
 /** Adds words to a text. Languages such as Chinese are written without spaces: their words have `join`. */
@@ -115,10 +154,12 @@ export async function isModelDownloaded(language: string): Promise<boolean> {
 /**
  * Downloads and verifies the model for a language. Resolves at once if it is already there.
  * Some languages share a model, so downloading one can make others available.
+ * @param signal Aborting it stops the download. The promise is then rejected with an error named `AbortError`.
  */
 export async function downloadModel(
   language: string,
-  onProgress?: (progress: DownloadProgress) => void
+  onProgress?: (progress: DownloadProgress) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   const files = [VAD, modelFor(language)];
   const total = getDownloadSize(language);
@@ -133,7 +174,9 @@ export async function downloadModel(
         }
       });
     try {
-      await native().download(file.name, modelUrl(file), file.sha256);
+      await abortable(signal, (id) =>
+        native().download(id, file.name, modelUrl(file), file.sha256)
+      );
     } finally {
       subscription?.remove();
     }
@@ -156,18 +199,34 @@ export async function deleteModel(language: string): Promise<void> {
  */
 export async function transcribe(
   source: string,
-  { language, terms = [] }: TranscribeOptions
+  { language, terms = [], onProgress, signal }: TranscribeOptions
 ): Promise<Transcript> {
   const model = modelFor(language);
-  const json = await native().transcribe(
-    source,
-    language,
-    joinTerms(terms),
-    model.name,
-    model.sha256,
-    VAD.name,
-    VAD.sha256
-  );
+  const json = await abortable(signal, async (id) => {
+    const subscription =
+      onProgress &&
+      native().onTranscribeProgress((event) => {
+        // 1 is reported below, when the text is ready.
+        if (event.id === id && event.progress < 1 && !signal?.aborted) {
+          onProgress(event.progress);
+        }
+      });
+    try {
+      return await native().transcribe(
+        id,
+        source,
+        language,
+        joinTerms(terms),
+        model.name,
+        model.sha256,
+        VAD.name,
+        VAD.sha256
+      );
+    } finally {
+      subscription?.remove();
+    }
+  });
+  onProgress?.(1);
   const nativeWords: NativeWord[] = JSON.parse(json);
   return { text: append('', nativeWords), words: nativeWords.map(toWord) };
 }

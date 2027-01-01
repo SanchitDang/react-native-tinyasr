@@ -12,8 +12,11 @@ import java.io.FileNotFoundException
 /** Decodes any audio Android supports into the mono 16 kHz float samples TinyASR needs. */
 internal class AudioDecoder(private val context: Context) {
 
-  /** Calls [onAudio] with about a second of audio at a time. */
-  fun decode(source: String, onAudio: (FloatArray) -> Unit) {
+  /**
+   * Calls [onAudio] with about a second of audio at a time. Before that, calls [onDuration] with the length in
+   * seconds if the file says how long it is.
+   */
+  fun decode(source: String, onDuration: (Double) -> Unit, onAudio: (FloatArray) -> Unit) {
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
     var converter = 0L
@@ -24,6 +27,7 @@ internal class AudioDecoder(private val context: Context) {
       } ?: throw IllegalArgumentException("No audio track found in $source")
       extractor.selectTrack(track)
       val input = extractor.getTrackFormat(track)
+      if (input.containsKey(MediaFormat.KEY_DURATION)) onDuration(input.getLong(MediaFormat.KEY_DURATION) / 1e6)
       codec = MediaCodec.createDecoderByType(input.getString(MediaFormat.KEY_MIME)!!)
       codec.configure(input, null, null, 0)
       codec.start()

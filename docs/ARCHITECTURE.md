@@ -50,6 +50,12 @@ itself, so there is no decoder thread or resampler of ours.
 
 Listening keeps the engine thread busy, so `transcribe` is rejected with `E_BUSY` until it stops.
 
+## How work is cancelled
+
+Every download and transcription gets an id in JavaScript. Aborting its signal rejects the promise at once and calls
+native `cancel(id)`. The thread doing the work checks for its id between pieces of audio or data, and stops. Work that is
+still waiting in the queue is skipped when its turn comes.
+
 ## Decisions
 
 **Android listens in TinyASR's low-CPU mode.** On a Micromax E7533 the normal streaming mode needed 106% of real time, so

@@ -3,7 +3,9 @@ package com.tinyasr
 import android.content.Context
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CancellationException
 import kotlin.concurrent.thread
+import kotlin.math.min
 
 /** Runs TinyASR. Not thread-safe: use it from one thread only. */
 internal class TinyasrEngine(context: Context) {
@@ -11,18 +13,37 @@ internal class TinyasrEngine(context: Context) {
   private var models = 0L
   private var loadedModel: File? = null
 
-  /** Returns a JSON array of words. */
-  fun transcribe(source: String, model: File, vad: File, language: String, terms: String): String {
+  /**
+   * Returns a JSON array of words. [onProgress] gets numbers from 0 to 1, at most one per percent.
+   * Throws a CancellationException soon after [isCancelled] starts to return true.
+   */
+  fun transcribe(
+    source: String,
+    model: File,
+    vad: File,
+    language: String,
+    terms: String,
+    isCancelled: () -> Boolean,
+    onProgress: (Double) -> Unit
+  ): String {
     load(model, vad)
     val file = TinyasrNative.startFile(models, language, terms.toByteArray())
     try {
       val words = StringBuilder("[")
-      decodeInBackground(source) { audio ->
+      var samples = 0L
+      var percent = 0
+      decodeInBackground(source) { audio, duration ->
         TinyasrNative.pushFile(file, audio)
-        drain(file, words)
+        drain(file, words, isCancelled)
+        samples += audio.size
+        val progress = if (duration > 0) min(1.0, samples / (SAMPLE_RATE * duration)) else 0.0
+        if ((progress * 100).toInt() > percent) {
+          percent = (progress * 100).toInt()
+          onProgress(progress)
+        }
       }
       TinyasrNative.finishFile(file)
-      drain(file, words)
+      drain(file, words, isCancelled)
       return words.append(']').toString()
     } finally {
       TinyasrNative.freeFile(file)
@@ -82,14 +103,16 @@ internal class TinyasrEngine(context: Context) {
   /**
    * Decodes on another thread while [onAudio] runs on this one, because waiting for the decoder is slow.
    * The queue is bounded, so a long recording is never held in memory whole.
+   * [onAudio] also gets the length of the recording in seconds, or 0 if it is unknown.
    */
-  private fun decodeInBackground(source: String, onAudio: (FloatArray) -> Unit) {
+  private fun decodeInBackground(source: String, onAudio: (FloatArray, Double) -> Unit) {
+    var duration = 0.0 // set before the first audio enters the queue
     val queue = ArrayBlockingQueue<Result<FloatArray?>>(QUEUED_SECONDS)
     val worker = thread(name = "tinyasr-decoder") {
       try {
         val result = runCatching<FloatArray?> {
           TinyasrNative.useAllCores()
-          decoder.decode(source) { queue.put(Result.success(it)) }
+          decoder.decode(source, { duration = it }) { queue.put(Result.success(it)) }
           null
         }
         queue.put(result)
@@ -98,16 +121,20 @@ internal class TinyasrEngine(context: Context) {
       }
     }
     try {
-      while (true) onAudio(queue.take().getOrThrow() ?: return)
+      while (true) onAudio(queue.take().getOrThrow() ?: return, duration)
     } finally {
       worker.interrupt()
-      worker.join()
+      while (worker.isAlive) {
+        queue.clear() // the worker may be waiting to add its last result to a full queue
+        worker.join(10)
+      }
     }
   }
 
   /** Appends the words of every ready piece, joining the pieces' JSON arrays into one. */
-  private fun drain(file: Long, words: StringBuilder) {
+  private fun drain(file: Long, words: StringBuilder, isCancelled: () -> Boolean) {
     while (true) {
+      if (isCancelled()) throw CancellationException("Cancelled")
       val piece = TinyasrNative.nextWords(file)?.toString(Charsets.UTF_8)?.trim() ?: return
       val items = piece.removeSurrounding("[", "]")
       if (items.isBlank()) continue
@@ -118,5 +145,6 @@ internal class TinyasrEngine(context: Context) {
 
   private companion object {
     const val QUEUED_SECONDS = 8
+    const val SAMPLE_RATE = 16_000
   }
 }
